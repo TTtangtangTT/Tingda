@@ -1,0 +1,26 @@
+本地语音识别组件
+
+SenseVoiceSmall by FunAudioLLM / FunASR, Alibaba Group
+原始模型 https://huggingface.co/FunAudioLLM/SenseVoiceSmall
+模型许可 FunASR Model Open Source License Agreement v1.1
+许可说明 https://github.com/QwenAudio/SenseVoice/blob/main/MODEL_LICENSE.md
+随附文件 LICENSE-SenseVoice.txt 和 SenseVoiceSmall-Attribution.md
+使用 sherpa-onnx 提供的原始 INT8 ONNX 转换文件和词表，未做二次训练。
+https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
+https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17
+
+Silero VAD by Silero Team
+https://github.com/snakers4/silero-vad
+https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
+MIT License，见 LICENSE-Silero.txt。
+
+sherpa-onnx 1.13.5 by The Next-gen Kaldi development team
+Copyright 2019–2023 Xiaomi Corporation
+https://github.com/k2-fsa/sherpa-onnx/tree/v1.13.5
+https://www.nuget.org/packages/org.k2fsa.sherpa.onnx/1.13.5
+https://www.nuget.org/packages/org.k2fsa.sherpa.onnx.runtime.win-x64/1.13.5
+Apache License 2.0，见 LICENSE-SherpaOnnx.txt。
+
+ONNX Runtime 1.27.1 by Microsoft Corporation
+https://github.com/microsoft/onnxruntime/tree/v1.27.1
+MIT License，见 LICENSE-ONNXRuntime.txt 和 ONNXRuntime-ThirdPartyNotices.txt。

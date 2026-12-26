@@ -1,0 +1,36 @@
+# Local restores and build products
+/build/
+/nuget/
+/managed/
+**/bin/
+**/obj/
+**/.dotnet/
+**/_native_build/
+.vs/
+.idea/
+*.user
+*.suo
+*.nupkg
+*.pdb
+*.dll
+*.exe
+*.zip
+*.log
+*.part
+*.tmp
+*.bin
+
+# Weights, test audio and personal project data
+*.gguf
+*.onnx
+assets/speech/tokens.txt
+*.tingda
+*.wav
+!Desk/Example.wav
+!docs/assets/question.wav
+.env
+.env.*
+__pycache__/
+*.pyc
+Thumbs.db
+.DS_Store

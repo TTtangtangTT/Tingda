@@ -1,0 +1,352 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Microsoft.Win32;
+
+namespace EchoDesk;
+
+internal static class PersonalReply
+{
+    // With no factual background, even a strong model can invent a name,
+    // a former employer or a quantitative result. Keep these answers explicit.
+    public static string? Frame(Options settings, string question, string context)
+    {
+        if (settings.Project!=null) return null;
+        string q = Questions.Normalize(question);
+        if (Questions.IsIntroduction(question))
+            return "您好，我叫[姓名]，主要做[专业或工作方向]。\n\n最近我在做[项目名称]，负责[具体工作]。当时遇到[问题]，我试了[做法]，结果是[实际结果]。";
+        if (Regex.IsMatch(q, "(?:你|您|个人|过去|之前|过往|最近|曾经|最熟悉|做过|参与过|负责过).{0,12}(?:工作经历|实习经历|项目经历|最有成就|最难的项目|最有挑战|最熟悉的项目|负责的项目|过的项目|做过哪些项目|做过什么项目|取得了什么成果|量化成果|个人贡献|具体贡献|负责了什么|负责哪|负责什么)|介绍.{0,8}(?:你的项目|一个项目)|分享一次|举一个你|项目.{0,7}(最难|最大.{0,3}(挑战|困难))"))
+            return "我以[项目名称]为例。项目的目标是[业务目标]，我主要负责[职责范围]。\n\n当时最大的难点是[具体障碍]。我比较了[备选方案]，考虑到[关键约束]，最后采用[实际做法]。\n\n我们用[指标或验收方式]验证了效果，结果是[真实结果]。";
+        if (Regex.IsMatch(q, "你是怎么处理团队分歧|你如何处理团队分歧|你怎么处理团队分歧|团队冲突"))
+            return "我会先问清楚对方最担心什么。如果两种做法各有道理，我会和大家商量，先挑一个小问题，两种办法都试一遍。\n\n比如做[项目]时，我们对[具体问题]有分歧。后来比较了[实际依据]，最后选了[做法]。";
+        if (Regex.IsMatch(q, "(你的|你们的|本文|本研究|这篇|该研究|本课题|你的这项|本次研究|这项研究|你的课题|你的工作).{0,10}(研究|论文|创新|贡献|课题|成果|方法|局限|实验|样本|数据|不足|结论|解决了什么)|(?:论文|研究|课题).{0,7}(创新点|贡献|局限|不足|样本量|数据来源|结论)|为什么选择这个研究方向|为什么选用这个方法"))
+        {
+            if (Regex.IsMatch(q, "为什么|为何|选择|选用"))
+                return "这里的关键约束是[数据特点或研究条件]。我比较了[备选方法]和[所用方法]，后者在[评价标准]上更符合研究目标。\n\n为验证这个选择，我做了[对照实验]，结果是[真实结果]。这个方法的适用边界是[局限]。";
+            if (Regex.IsMatch(q, "局限|不足"))
+                return "目前的主要局限是[样本或方法的限制]。这会影响[具体结论]在[适用范围之外]的可靠性。后续可以通过[补充实验或独立数据]检验这一点。";
+            return "我的研究主要解决[具体问题]。现有方法在[特定条件]下存在[局限]，所以我采用了[方法或改进]。\n\n我用[数据与对照组]进行验证，主要发现是[实际结果]。这项结论适用于[研究范围]。";
+        }
+        return null;
+    }
+}
+
+public partial class MainWindow
+{
+    private void DropPending()
+    {
+        while (pending.TryDequeue(out var t))
+        {
+            t.Config = null;
+            t.State = "已取消";
+            if (current == t) UpdateAnswer();
+        }
+    }
+
+    private Turn? Ask(string question, string source, string context, bool automatic = false, bool demo = false)
+    {
+        question = question.Trim();
+        if (question.Length == 0 || closing) return null;
+        lastSpoken=null;
+        if (!automatic)
+        {
+            DropPending();
+            generation?.Cancel();
+        }
+        var cfg = demo ? new Options(Scene.Technical) : options;
+        if (automatic && session!=null && !cfg.Remote && cfg.Project?.Strict!=true && !LocalBrain.Installed)
+        {
+            Notify(demo
+                ? "已转写内置示例。示例只在本机运行，安装本地回答模型后即可试用回答。"
+                : "正在转写。要自动回答，请先获取本地模型，或在设置中接入外部接口。");
+            return null;
+        }
+        var turn = new Turn(question, source, context, cfg, demo);
+        history.Add(turn);
+        Export.IsEnabled = History.IsEnabled = true;
+        Clear.IsEnabled = session == null;
+        HistoryLabel.Text = $"历史问题 {history.Count}";
+        if (active != null && automatic)
+        {
+            if (pending.Count >= 5)
+            {
+                var expired = pending.Dequeue();
+                expired.Config = null;
+                expired.State = "等待过久，可重新生成";
+            }
+            pending.Enqueue(turn);
+            if (current == active) UpdateAnswer();
+            return turn;
+        }
+        BeginAnswer(turn,automatic);
+        return turn;
+    }
+
+    private void BeginAnswer(Turn turn, bool automatic)
+    {
+        // Keep a complete question/answer pair together until a distinct new
+        // question has something to read. Never label the old answer as the new one.
+        if (automatic && current!=turn && current!=null && Output.Text.Length>0) arriving=turn;
+        else ShowTurn(turn);
+        _=Generate(turn);
+    }
+
+    private async Task Generate(Turn turn)
+    {
+        var config = turn.Config!;
+        turn.Config = null;
+        active = turn;
+        using var cancel = generation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        var sw = Stopwatch.StartNew();
+        var priorTurn = history.TakeWhile(x => x != turn).LastOrDefault(x =>
+            x.State == "已完成" && x.Topic == turn.Topic && x.Scope==turn.Scope && x.Question != turn.Question && x.Demo == turn.Demo && (turn.Time - x.Time).TotalMinutes < 5);
+        var prior = priorTurn == null ? null : new Prior(priorTurn.Question, priorTurn.Answer);
+        turn.State = "正在生成";
+        UpdateAnswer();
+        void Delta(string part)
+        {
+            if (cancel.IsCancellationRequested) return;
+            lock (turn.Buffer)
+            {
+                if (turn.Buffer.Length == 0) turn.First = sw.Elapsed;
+                turn.Buffer.Append(part);
+            }
+        }
+        try
+        {
+            var frame = PersonalReply.Frame(config, turn.Question, turn.Context);
+            if (frame != null)
+            {
+                Delta(frame);
+                turn.State = "填空稿 · 请补充真实资料";
+            }
+            else
+            {
+                var prompt = config.Project == null ? Questions.Build(config, turn.Question, turn.Context, prior)
+                    : await Task.Run(()=>Questions.Build(config, turn.Question, turn.Context, prior),cancel.Token);
+                cancel.Token.ThrowIfCancellationRequested();
+                if (turn.Revised && !prompt.NoEvidence && prompt.Direct.Length==0)
+                    prompt=prompt with { System=prompt.System+"本次问题包含同一人的续说，请结合后面的补充条件整体回答一次。如有改口，以最后明确更正的内容为准。" };
+                if (prompt.NoEvidence)
+                {
+                    Delta("当前项目资料中没有找到与问题匹配的原文。可以补充文件，或在问题中写明项目、文件名或具体指标。");
+                    turn.State = "未找到依据";
+                    return;
+                }
+                turn.Reference = prompt.Reference;
+                if(prompt.Direct.Length>0)
+                {
+                    turn.Direct=true;
+                    Delta(prompt.Direct);
+                    turn.State="已完成";
+                    return;
+                }
+                if (CheckFigures.Applies(config, turn.Question) || prompt.Facts.Length>0 && config.Project?.Files.Length>0)
+                    turn.Figures = new CheckFigures(prompt.Facts);
+                if (current == turn) UpdateAnswer();
+                if (config.Remote) await OnlineAnswer.AnswerAsync(config, prompt, Delta, cancel.Token);
+                else
+                {
+                    await brain.AnswerAsync(prompt.System, prompt.User, Delta, cancel.Token, config.Detailed ? 250 : 130);
+                    isWarm = true;
+                }
+                cancel.Token.ThrowIfCancellationRequested();
+                turn.State = "已完成";
+            }
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { turn.State = "已停止"; }
+        catch (Exception ex)
+        {
+            turn.State = "生成失败";
+            turn.Error = ex is InvalidOperationException or FileNotFoundException or PlatformNotSupportedException or InvalidDataException
+                ? ex.Message : "回答服务暂时不可用，请检查设置或重新生成。";
+        }
+        finally
+        {
+            turn.RefreshAnswer(true);
+            if (generation == cancel)
+            {
+                generation = null;
+                active = null;
+                if (!closing && arriving==turn) ShowTurn(turn);
+                else if (!closing && current == turn) UpdateAnswer();
+                if (!closing && pending.TryDequeue(out var next))
+                {
+                    BeginAnswer(next,true);
+                }
+            }
+        }
+    }
+    private void ShowTurn(Turn t)
+    {
+        arriving=null;
+        current = t;
+        StarterScroll.Visibility = Visibility.Collapsed;
+        QuestionFrame.Visibility = AnswerTools.Visibility = Output.Visibility = Visibility.Visible;
+        Origin.Text = $"{t.Source}   ·   {t.Time:HH:mm:ss}   ·   {Questions.Scenes[(int)t.Topic]}" + (t.Revised ? "   ·   已合并补充" : "");
+        QuestionText.Text = t.Question;
+        QuestionText.ToolTip = t.Question;
+        QuestionText.ScrollToHome();
+        CopyLabel.Text = "复制";
+        if (t.BeforeRevision==null) Output.ScrollToHome();
+        UpdateAnswer();
+    }
+    private void UpdateAnswer()
+    {
+        if (current is not { } t) return;
+        bool generating = active == t;
+        bool waiting = t.Config != null;
+        bool retaining=t.BeforeRevision!=null;
+        bool next=arriving!=null;
+        var body = t.BeforeRevision ?? t.Answer;
+        if (t.Error.Length > 0) body += (body.Length == 0 ? "" : "\n\n") + t.Error;
+        if (Output.Text != body)
+        {
+            var offset = Output.VerticalOffset;
+            var start = Output.SelectionStart;
+            var length = Output.SelectionLength;
+            Output.Text = body;
+            Output.Select(Math.Min(start, body.Length), Math.Min(length, Math.Max(0, body.Length - start)));
+            if (offset > 0) Output.ScrollToVerticalOffset(offset);
+        }
+        SetInk(Output, t.Error.Length > 0 ? "Danger" : "Ink");
+        Working.Visibility = ShowWhen(body.Length == 0);
+        Working.Text = waiting ? "等待前一个回答完成…" : generating ? (t.Revised ? "已接上后半句，正在更新回答…" : t.Remote ? "正在等待模型服务响应…" : isWarm ? "正在组织回答…" : "首次加载本地模型，请稍候…") : t.State;
+        CheckReference.Visibility = ShowWhen(!retaining && t.Reference.Length > 0);
+        LabelInk(Status, t.Error.Length > 0 || t.MissingFigure ? "Danger" : "Muted");
+        Status.Text = (t.MissingFigure && !generating ? "有数字待核对" : t.State) + (generating && pending.Count > 0 ? $"  ·  另有 {pending.Count} 个问题" : "");
+        if (next) Status.Text="下一题准备中";
+        else if (retaining) Status.Text=generating ? "更新中 · 暂显原答" : t.State+" · 仍为原答";
+        else if (t.Revised && t.State=="已完成" && !t.MissingFigure) Status.Text="已更新回答";
+        if ((next || retaining) && t.Error.Length==0) LabelInk(Status,"Sea");
+        Status.ToolTip = next ? "已收到新问题，回答就绪后自动显示。" : retaining ? "当前显示的是补充前的回答。" :
+            t.State == "已完成" ? $"首字用时 {t.First.TotalSeconds:0.00} 秒" : Status.Text;
+        Copy.IsEnabled = !retaining && t.Answer.Length > 0;
+        Retry.Visibility = ShowWhen(!generating && !waiting && !next);
+        Interrupt.Visibility = ShowWhen(generating || waiting || next);
+        EngineTag();
+    }
+
+    private void ViewReference(object sender, RoutedEventArgs e)
+    {
+        if (current is not { Reference.Length: > 0 } turn) return;
+        ReadDialog.Open(this,"核对资料","本题生成时选中的原文，供核对数字和个人经历。以下文件名和位置仅在本机显示。",[turn.Reference]);
+    }
+    private void ShowHistory(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { Style=(Style)FindResource("ActionMenu"), MaxHeight = Math.Min(Height * .7, 510), MaxWidth = Math.Min(ActualWidth - 32, 540), PlacementTarget = History, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var t in history.AsEnumerable().Reverse())
+        {
+            var item = new MenuItem
+            {
+                Header = new TextBlock { Text = $"{t.Time:HH:mm:ss}    {Questions.Limit(t.Question.ReplaceLineEndings(" "), 42)}", TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = Math.Min(430, ActualWidth - 130) },
+                ToolTip = t.State + "\n" + Questions.Limit(t.Question, 160), IsChecked = t == current
+            };
+            item.Click += (_, _) => ShowTurn(t);
+            menu.Items.Add(item);
+        }
+        History.ContextMenu = menu;
+        menu.IsOpen = true;
+    }
+    private void StopAnswer(object sender, RoutedEventArgs e)
+    {
+        if (lastSpoken?.Reply==(arriving ?? current)) lastSpoken=null;
+        if (active == current || arriving!=null) generation?.Cancel();
+        else if (current != null)
+        {
+            var remove = current;
+            int n = pending.Count;
+            while (n-- > 0)
+            {
+                var t = pending.Dequeue();
+                if (t != remove) pending.Enqueue(t);
+                else { t.State = "已取消"; t.Config = null; }
+            }
+            UpdateAnswer();
+        }
+    }
+    private void RetryClick(object sender, RoutedEventArgs e)
+    {
+        if (current is { } t) Ask(t.Question, "重新生成", t.Scope==options.Scope?t.Context:"", false, t.Demo);
+    }
+    private void PutQuestion(string text) { Input.Text = text; Input.Focus(); Input.SelectAll(); }
+    private void EditQuestion(object sender, RoutedEventArgs e) { if (current != null) PutQuestion(current.Question); }
+    private void AskClick(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(Input.Text)) { Input.Focus(); return; }
+        Ask(Input.Text, "手动提问", "");
+        Input.Clear();
+    }
+    private void InputKeys(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+        e.Handled = true;
+        AskClick(sender, e);
+    }
+    private void TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (InputHint == null) return;
+        InputHint.Visibility = ShowWhen(Input.Text.Length == 0);
+    }
+    private bool ClipboardText(string text)
+    {
+        try { Clipboard.SetText(text); return true; }
+        catch (Exception) { Notify("剪贴板正被其他软件占用，请稍后重试。"); return false; }
+    }
+    private async void CopyClick(object sender, RoutedEventArgs e)
+    {
+        if (current == null || !ClipboardText(current.Answer)) return;
+        CopyLabel.Text = "已复制";
+        var v = ++scrollVersion;
+        await Task.Delay(1700);
+        if (!closing && v == scrollVersion) CopyLabel.Text = "复制";
+    }
+    internal string MakeExport()
+    {
+        var b = new StringBuilder().AppendLine("听答 · 本次会话").AppendLine($"导出于 {DateTime.Now:yyyy-MM-dd HH:mm:ss}").AppendLine().AppendLine("【转写】");
+        foreach (var u in speech) b.AppendLine($"{u.When:HH:mm:ss}　{(u.Demo ? "[试用] " : "")}{u.Text}");
+        b.AppendLine().AppendLine("【回答建议】");
+        foreach (var t in history)
+            b.AppendLine($"{t.Time:HH:mm:ss}　{t.Source}　{t.State}").AppendLine("问　" + t.Question).AppendLine("答　" + t.Answer).AppendLine();
+        return b.ToString();
+    }
+    private void ExportLog(object sender, RoutedEventArgs e)
+    {
+        var save = new SaveFileDialog { Filter = "文本文件 (*.txt)|*.txt", FileName = $"听答-{DateTime.Now:yyyyMMdd-HHmmss}.txt" };
+        if (save.ShowDialog(this) != true) return;
+        try { File.WriteAllText(save.FileName, MakeExport(), new UTF8Encoding(true)); }
+        catch (Exception) { Notify("无法保存记录，请选择有写入权限的位置。"); }
+    }
+    private void ClearClick(object sender, RoutedEventArgs e)
+    {
+        if (session != null) return;
+        if (MessageBox.Show(this, "清除本次转写、提问和回答？已添加的背景资料会保留。", "清空会话", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        ResetSession();
+    }
+    internal void ResetSession()
+    {
+        lastSpoken=null;
+        arriving=null;
+        previewingContinuation=waitingForSpeech=false;
+        DraftBox.Visibility=Visibility.Collapsed;
+        DraftText.ClearValue(TextBlock.TextProperty);
+        DropPending();
+        generation?.Cancel();
+        generation = null;
+        current = active = null;
+        speech.Clear(); history.Clear(); Feed.Children.Clear();
+        History.ContextMenu = null;
+        CheckReference.Visibility = Visibility.Collapsed;
+        QuestionText.Clear(); Output.Clear(); Input.Clear();
+        Export.IsEnabled = Clear.IsEnabled = History.IsEnabled = false;
+        HistoryLabel.Text = "历史问题";
+        Intro.Visibility = StarterScroll.Visibility = Visibility.Visible;
+        QuestionFrame.Visibility = AnswerTools.Visibility = Working.Visibility = Output.Visibility = Visibility.Collapsed;
+        UpdateOptions(); AudioControls(); Notify();
+    }
+}

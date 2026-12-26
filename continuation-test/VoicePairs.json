@@ -1,0 +1,470 @@
+[
+  {
+    "first": "你在上一个项目中。",
+    "second": "遇到了哪些困难？",
+    "gapMs": 9610,
+    "expectedJoin": true
+  },
+  {
+    "first": "如果数据库的查询速度突然变慢。",
+    "second": "你会怎么排查问题？",
+    "gapMs": 7227,
+    "expectedJoin": true
+  },
+  {
+    "first": "请简单介绍一下。",
+    "second": "你在团队里具体做了哪些工作？",
+    "gapMs": 13009,
+    "expectedJoin": true
+  },
+  {
+    "first": "我想问的是。",
+    "second": "你如何证明这个结论是可靠的？",
+    "gapMs": 8416,
+    "expectedJoin": true
+  },
+  {
+    "first": "跟你之前用的方法相比。",
+    "second": "这个方案的优势在哪里？",
+    "gapMs": 16926,
+    "expectedJoin": true
+  },
+  {
+    "first": "咱们这个系统要是突然断网。",
+    "second": "有没有办法继续处理订单？",
+    "gapMs": 11725,
+    "expectedJoin": true
+  },
+  {
+    "first": "刚才你提到的缓存机制。",
+    "second": "是怎么保证数据一致性的？",
+    "gapMs": 14234,
+    "expectedJoin": true
+  },
+  {
+    "first": "你们当时为什么没有选择？",
+    "second": "更简单的线性模型。",
+    "gapMs": 18013,
+    "expectedJoin": true
+  },
+  {
+    "first": "Could you tell me.",
+    "second": "How you tested the system.",
+    "gapMs": 7904,
+    "expectedJoin": true
+  },
+  {
+    "first": "If a database query times out.",
+    "second": "How would you diagnose the problem?",
+    "gapMs": 10404,
+    "expectedJoin": true
+  },
+  {
+    "first": "你会怎样优化这条查询？",
+    "second": "我指的是查询速度，不是存储空间。",
+    "gapMs": 7508,
+    "expectedJoin": true
+  },
+  {
+    "first": "如何保证账号安全？",
+    "second": "只考虑用户忘记密码的情况。",
+    "gapMs": 15415,
+    "expectedJoin": true
+  },
+  {
+    "first": "你怎么提高系统的吞吐量？",
+    "second": "有个前提，我们不能再增加机器了。",
+    "gapMs": 16829,
+    "expectedJoin": true
+  },
+  {
+    "first": "怎么设计这个缓存？",
+    "second": "内存最多只能用200兆。",
+    "gapMs": 12015,
+    "expectedJoin": true
+  },
+  {
+    "first": "你如何评价模型的表现？",
+    "second": "尤其是对少数类别的识别效果。",
+    "gapMs": 9218,
+    "expectedJoin": true
+  },
+  {
+    "first": "你打算怎么处理这些数据？",
+    "second": "还有一个限制，原始记录不能修改。",
+    "gapMs": 17914,
+    "expectedJoin": true
+  },
+  {
+    "first": "这个算法还可以怎么优化？",
+    "second": "在不增加内存的情况下。",
+    "gapMs": 10118,
+    "expectedJoin": true
+  },
+  {
+    "first": "怎样应对突然增加的请求？",
+    "second": "就拿购物节当天的流量举个例子吧。",
+    "gapMs": 13719,
+    "expectedJoin": true
+  },
+  {
+    "first": "How would you scale this service?",
+    "second": "Without adding more servers.",
+    "gapMs": 11002,
+    "expectedJoin": true
+  },
+  {
+    "first": "How would you implement this feature.",
+    "second": "Assume you cannot use external libraries.",
+    "gapMs": 17802,
+    "expectedJoin": true
+  },
+  {
+    "first": "你为什么选择这个研究方向？",
+    "second": "你如何验证实验结果？",
+    "gapMs": 7036,
+    "expectedJoin": false
+  },
+  {
+    "first": "请介绍一下你的项目经历。",
+    "second": "下一个问题，你最擅长哪种编程语言？",
+    "gapMs": 8412,
+    "expectedJoin": false
+  },
+  {
+    "first": "你的程序是怎么测试的？",
+    "second": "再问你一个问题，缓存和数据库有什么区别？",
+    "gapMs": 9113,
+    "expectedJoin": false
+  },
+  {
+    "first": "怎么优化查询速度？",
+    "second": "顺便问一句，你平时怎么分配团队任务？",
+    "gapMs": 17024,
+    "expectedJoin": false
+  },
+  {
+    "first": "刚才的方案有什么缺点？",
+    "second": "还有一个问题，你们采用了哪种测试方法？",
+    "gapMs": 13608,
+    "expectedJoin": false
+  },
+  {
+    "first": "请简单介绍一下。",
+    "second": "这个先放一下，我们换道题，什么是死锁？",
+    "gapMs": 12309,
+    "expectedJoin": false
+  },
+  {
+    "first": "你在上一个项目中。",
+    "second": "接下来请讲讲你的实习经历。",
+    "gapMs": 11110,
+    "expectedJoin": false
+  },
+  {
+    "first": "你如何判断模型是否过拟合？",
+    "second": "你在团队中承担什么角色？",
+    "gapMs": 15825,
+    "expectedJoin": false
+  },
+  {
+    "first": "Why did you choose this method?",
+    "second": "Next question, What is a database index?",
+    "gapMs": 12103,
+    "expectedJoin": false
+  },
+  {
+    "first": "What was your role in the project?",
+    "second": "How did you test the system?",
+    "gapMs": 7602,
+    "expectedJoin": false
+  },
+  {
+    "first": "你再上一个项目中。",
+    "second": "遇到了哪些困难？",
+    "gapMs": 9688,
+    "expectedJoin": true
+  },
+  {
+    "first": "如果数据库的查询速度突然变慢。",
+    "second": "你会怎么排查问题？",
+    "gapMs": 7305,
+    "expectedJoin": true
+  },
+  {
+    "first": "请简单介绍一下。",
+    "second": "你在团队里具体做了哪些工作？",
+    "gapMs": 13108,
+    "expectedJoin": true
+  },
+  {
+    "first": "我想问的是。",
+    "second": "你如何证明这个结论是可靠的？",
+    "gapMs": 8516,
+    "expectedJoin": true
+  },
+  {
+    "first": "跟你之前用的方法相比。",
+    "second": "这个方案的优势在哪里？",
+    "gapMs": 16983,
+    "expectedJoin": true
+  },
+  {
+    "first": "咱们这个系统要是突然断网。",
+    "second": "有没有办法继续处理订单？",
+    "gapMs": 11817,
+    "expectedJoin": true
+  },
+  {
+    "first": "刚才你提到的缓存机制。",
+    "second": "是怎么保证数据一致性的？",
+    "gapMs": 14307,
+    "expectedJoin": true
+  },
+  {
+    "first": "你们当时为什么没有选择？",
+    "second": "更简单的线性模型。",
+    "gapMs": 18093,
+    "expectedJoin": true
+  },
+  {
+    "first": "你会怎样优化这条查询？",
+    "second": "我指的是查询速度，不是存储空间。",
+    "gapMs": 7575,
+    "expectedJoin": true
+  },
+  {
+    "first": "如何保证账号安全？",
+    "second": "只考虑用户忘记密码的情况。",
+    "gapMs": 15518,
+    "expectedJoin": true
+  },
+  {
+    "first": "你怎么提高系统的吞吐量？",
+    "second": "有个前提，我们不能再增加机器了。",
+    "gapMs": 16925,
+    "expectedJoin": true
+  },
+  {
+    "first": "怎么设计这个缓存？",
+    "second": "内存最多只能用200兆。",
+    "gapMs": 12111,
+    "expectedJoin": true
+  },
+  {
+    "first": "你如何评价模型的表现？",
+    "second": "尤其是对少数类别的识别效果。",
+    "gapMs": 9301,
+    "expectedJoin": true
+  },
+  {
+    "first": "你打算怎么处理这些数据？",
+    "second": "还有一个限制，原始记录不能修改。",
+    "gapMs": 18013,
+    "expectedJoin": true
+  },
+  {
+    "first": "这个算法还可以怎么优化？",
+    "second": "在不增加内存的情况下。",
+    "gapMs": 10232,
+    "expectedJoin": true
+  },
+  {
+    "first": "怎样应对突然增加的请求？",
+    "second": "就拿购物节当天的流量举个例子吧。",
+    "gapMs": 13794,
+    "expectedJoin": true
+  },
+  {
+    "first": "你为什么选择这个研究方向？",
+    "second": "你如何验证实验结果？",
+    "gapMs": 7121,
+    "expectedJoin": false
+  },
+  {
+    "first": "请介绍一下你的项目经历。",
+    "second": "下一个问题，你最擅长哪种编程语言？",
+    "gapMs": 8520,
+    "expectedJoin": false
+  },
+  {
+    "first": "你的程序是怎么测试的？",
+    "second": "再问你一个问题，缓存和数据库有什么区别？",
+    "gapMs": 9207,
+    "expectedJoin": false
+  },
+  {
+    "first": "怎么优化查询速度？",
+    "second": "顺便问一句，你平时怎么分配团队任务？",
+    "gapMs": 17106,
+    "expectedJoin": false
+  },
+  {
+    "first": "刚才的方案有什么缺点？",
+    "second": "还有一个问题，你们采用了哪种测试方法？",
+    "gapMs": 13727,
+    "expectedJoin": false
+  },
+  {
+    "first": "请简单介绍一下。",
+    "second": "这个先放一下，我们换道题，什么是死锁？",
+    "gapMs": 12408,
+    "expectedJoin": false
+  },
+  {
+    "first": "你再上一个项目中。",
+    "second": "接下来请讲讲你的实习经历。",
+    "gapMs": 11163,
+    "expectedJoin": false
+  },
+  {
+    "first": "你如何判断模型是否过拟合？",
+    "second": "你在团队中承担什么角色？",
+    "gapMs": 15886,
+    "expectedJoin": false
+  },
+  {
+    "first": "你在上一个项目中。",
+    "second": "遇到了哪些困难？",
+    "gapMs": 9603,
+    "expectedJoin": true
+  },
+  {
+    "first": "如果数据库的查询速度突然变慢。",
+    "second": "你会怎么排查问题？",
+    "gapMs": 7208,
+    "expectedJoin": true
+  },
+  {
+    "first": "请简单介绍一下。",
+    "second": "你在团队里具体做了哪些工作？",
+    "gapMs": 13020,
+    "expectedJoin": true
+  },
+  {
+    "first": "我想问的是。",
+    "second": "你如何证明这个结论是可靠的？",
+    "gapMs": 8401,
+    "expectedJoin": true
+  },
+  {
+    "first": "跟你之前用的方法相比。",
+    "second": "这个方案的优势在哪里？",
+    "gapMs": 16910,
+    "expectedJoin": true
+  },
+  {
+    "first": "咱们这个系统要是突然断网。",
+    "second": "有没有办法继续处理订单？",
+    "gapMs": 11709,
+    "expectedJoin": true
+  },
+  {
+    "first": "刚才你提到的缓存机制。",
+    "second": "是怎么保证数据一致性的？",
+    "gapMs": 14213,
+    "expectedJoin": true
+  },
+  {
+    "first": "你们当时为什么没有选择？",
+    "second": "更简单的线性模型。",
+    "gapMs": 18026,
+    "expectedJoin": true
+  },
+  {
+    "first": "你会怎样优化这条查询？",
+    "second": "我指的是查询速度，不是存储空间。",
+    "gapMs": 7505,
+    "expectedJoin": true
+  },
+  {
+    "first": "如何保证账号安全？",
+    "second": "只考虑用户忘记密码的情况。",
+    "gapMs": 15404,
+    "expectedJoin": true
+  },
+  {
+    "first": "你怎么提高系统的吞吐量？",
+    "second": "有个前提，我们不能再增加机器了。",
+    "gapMs": 16811,
+    "expectedJoin": true
+  },
+  {
+    "first": "怎么设计这个缓存？",
+    "second": "内存最多只能用200兆。",
+    "gapMs": 12003,
+    "expectedJoin": true
+  },
+  {
+    "first": "你如何评价模型的表现？",
+    "second": "尤其是对少数类别的识别效果。",
+    "gapMs": 9201,
+    "expectedJoin": true
+  },
+  {
+    "first": "你打算怎么处理这些数据？",
+    "second": "还有一个限制原始记录不能修改。",
+    "gapMs": 17901,
+    "expectedJoin": true
+  },
+  {
+    "first": "这个算法还可以怎么优化？",
+    "second": "在不增加内存的情况下。",
+    "gapMs": 10121,
+    "expectedJoin": true
+  },
+  {
+    "first": "怎样应对突然增加的请求？",
+    "second": "就拿购物节当天的流量举个例子吧。",
+    "gapMs": 13700,
+    "expectedJoin": true
+  },
+  {
+    "first": "你为什么选择这个研究方向？",
+    "second": "你如何验证实验结果？",
+    "gapMs": 7006,
+    "expectedJoin": false
+  },
+  {
+    "first": "请介绍一下你的项目经历。",
+    "second": "下一个问题，你最擅长哪种编程语言？",
+    "gapMs": 8430,
+    "expectedJoin": false
+  },
+  {
+    "first": "你的程序是怎么测试的？",
+    "second": "再问你一个问题，缓存和数据库有什么区别？",
+    "gapMs": 9115,
+    "expectedJoin": false
+  },
+  {
+    "first": "怎么优化查询速度？",
+    "second": "顺便问一句，你平时怎么分配团队任务？",
+    "gapMs": 17005,
+    "expectedJoin": false
+  },
+  {
+    "first": "刚才的方案有什么缺点？",
+    "second": "还有一个问题，你们采用了哪种测试方法？",
+    "gapMs": 13615,
+    "expectedJoin": false
+  },
+  {
+    "first": "请简单介绍一下。",
+    "second": "这个先放一下，我们换道题，什么是死索？",
+    "gapMs": 12320,
+    "expectedJoin": false
+  },
+  {
+    "first": "你在上一个项目中。",
+    "second": "接下来请讲讲你的实习经历。",
+    "gapMs": 11100,
+    "expectedJoin": false
+  },
+  {
+    "first": "你如何判断模型是否过拟合？",
+    "second": "你在团队中承担什么角色？",
+    "gapMs": 15829,
+    "expectedJoin": false
+  }
+]

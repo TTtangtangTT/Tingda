@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>听答</AssemblyName>
+    <RootNamespace>EchoDesk</RootNamespace>
+    <DefaultItemExcludes>$(DefaultItemExcludes);LocalBrainNative/Tests/**</DefaultItemExcludes>
+    <Product>听答</Product>
+    <Description>听答 · 面试与答辩助手</Description>
+    <Authors>TTtangtangTT</Authors>
+    <Copyright>版权所有 © 2026 TTtangtangTT。仅限非商业使用。</Copyright>
+    <RepositoryUrl>https://github.com/TTtangtangTT/Tingda</RepositoryUrl>
+    <Version>1.1.4</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <ApplicationIcon>App.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RollForward>LatestMajor</RollForward>
+    <DebugType>none</DebugType>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+    <AssetsDir Condition="'$(AssetsDir)' == ''">../assets</AssetsDir>
+    <DefineConstants Condition="'$(VerifyBuild)' == 'true'">$(DefineConstants);VERIFICATION</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="PdfPig" Version="0.1.12" />
+    <Reference Include="sherpa-onnx">
+      <HintPath Condition="Exists('$(AssetsDir)/speech/sherpa-onnx.dll')">$(AssetsDir)/speech/sherpa-onnx.dll</HintPath>
+      <HintPath Condition="!Exists('$(AssetsDir)/speech/sherpa-onnx.dll')">../managed/sherpa-onnx.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Content Condition="'$(AppOnly)' != 'true'" Include="$(AssetsDir)/speech/**/*" Exclude="$(AssetsDir)/speech/sherpa-onnx.dll" Link="speech/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Condition="'$(AppOnly)' != 'true'" Include="$(AssetsDir)/brain/**/*" Link="brain/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Condition="'$(AppOnly)' != 'true'" Include="$(AssetsDir)/licenses/**/*" Link="licenses/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <EmbeddedResource Include="Example.wav" LogicalName="EchoDesk.Example.wav" />
+    <EmbeddedResource Include="../LICENSE.txt" LogicalName="EchoDesk.License.txt" />
+    <Content Include="../LICENSE.txt" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Resource Include="App.ico" />
+  </ItemGroup>
+</Project>

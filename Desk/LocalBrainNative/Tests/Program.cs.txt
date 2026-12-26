@@ -1,0 +1,99 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using EchoDesk;
+
+Console.OutputEncoding = Encoding.UTF8;
+if (args.Length != 1 || !Directory.Exists(Path.Combine(args[0], "brain")))
+    throw new ArgumentException("请传入含 brain 文件夹的程序目录。");
+// Reuse the packaged model in this test process without making a second copy.
+AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", Path.GetFullPath(args[0]) + Path.DirectorySeparatorChar);
+using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+var ct = timeout.Token;
+using var brain = new LocalBrain();
+var sw = Stopwatch.StartNew();
+await brain.WarmupAsync(ct);
+Console.WriteLine($"Warmup {sw.ElapsedMilliseconds}ms");
+var prefix = Questions.Build(new Options(Scene.Technical), "", "", null);
+sw.Restart();
+await brain.WarmupAsync(ct, prefix.System, prefix.User);
+Console.WriteLine($"Prime {sw.ElapsedMilliseconds}ms");
+async Task<string> Ask(Scene scene, string query, string background = "", bool full = false)
+{
+    var project = ProjectLibrary.Create([], background, ct);
+    var request = Questions.Build(new Options(scene, project, Detailed: full), query, "", null);
+    var answer = new StringBuilder();
+    var first = 0L;
+    sw.Restart();
+    await brain.AnswerAsync(request.System, request.User, s => {
+        if (answer.Length == 0) first = sw.ElapsedMilliseconds;
+        answer.Append(s);
+    }, ct, full ? 250 : 130);
+    string result = answer.ToString();
+    if (string.IsNullOrWhiteSpace(result) || result.Contains('\ufffd') || result.Contains("<|im_")) throw new Exception("bad streaming result");
+    Console.WriteLine($"{query}\n{result}\nfirst {first}ms, all {sw.ElapsedMilliseconds}ms, {result.Length} chars");
+    return result;
+}
+await Ask(Scene.Technical, "数据库索引为什么能提高查询速度？");
+await Ask(Scene.Technical, "如何排查接口偶发的超时问题？");
+await Ask(Scene.Technical, "如何保证消息不会被重复消费？");
+await Ask(Scene.Technical, "请用一句话解释TCP的三次握手。");
+await Ask(Scene.Technical, "解释为什么不能只看分类模型的准确率，举一个类别不平衡的例子。");
+// Exercise the raw local model with synthetic facts only. The desktop UI
+// separately uses a fill-in template for personal questions with no notes.
+await Ask(Scene.Interview, "请简单介绍一下你自己。");
+await Ask(Scene.Interview, "请简单介绍一下你自己。", "我叫小陈，计算机专业应届生，负责校园二手交易系统的搜索和订单功能。");
+await Ask(Scene.Defence, "你的研究主要解决了什么问题？", "我的课题研究遥感图像中云层遮挡造成的时序缺失，使用邻近日期的无云影像估计缺失像素，用人工掩膜计算平均绝对误差。");
+using (var canceled = CancellationTokenSource.CreateLinkedTokenSource(ct))
+{
+    int fragments = 0;
+    try
+    {
+        await brain.AnswerAsync("只输出中文。", "请介绍人工智能的研究方向。", _ => {
+            if (++fragments >= 2) canceled.Cancel();
+        }, canceled.Token);
+        throw new Exception("generation cancellation ignored");
+    }
+    catch (OperationCanceledException) when (canceled.IsCancellationRequested)
+    {
+        Console.WriteLine($"PASS canceled during generation after {fragments} deltas");
+    }
+}
+using (var canceled = CancellationTokenSource.CreateLinkedTokenSource(ct))
+{
+    try
+    {
+        sw.Restart();
+        canceled.CancelAfter(75);
+        await brain.AnswerAsync("只输出中文。", string.Concat(Enumerable.Repeat("按顺序描述长跑比赛的过程。", 260)), _ => {}, canceled.Token);
+        throw new Exception("prefill cancellation ignored");
+    }
+    catch (OperationCanceledException) when (canceled.IsCancellationRequested)
+    {
+        Console.WriteLine($"PASS canceled during prefill {sw.ElapsedMilliseconds}ms");
+    }
+}
+try
+{
+    await brain.AnswerAsync("只输出中文。", "中国的首都是哪里？", _ => throw new ArithmeticException("callback"), ct);
+    throw new Exception("callback exception ignored");
+}
+catch (ArithmeticException e) when (e.Message == "callback") { Console.WriteLine("PASS callback exception safely propagated"); }
+try
+{
+    await brain.AnswerAsync("只输出中文。", string.Concat(Enumerable.Repeat("超长的主键是什么？", 1300)), _ => {}, ct);
+    throw new Exception("oversize input ignored");
+}
+catch (InvalidOperationException e) when (e.Message.Contains("上下文")) { Console.WriteLine("PASS oversize rejected"); }
+string actual = await Ask(Scene.General, "中国的首都是哪里？只说地名。");
+if (!actual.Contains("北京")) throw new Exception("wrong answer");
+var running = brain.AnswerAsync("只输出中文。", "请展开介绍嘉兴和苏州的区别。", _ => {}, ct);
+var waiting = brain.WarmupAsync(ct);
+await Task.Delay(30);
+brain.Dispose();
+try { await Task.WhenAll(running, waiting); throw new Exception("dispose cancellation failed"); }
+catch (OperationCanceledException) when (running.IsCanceled && waiting.IsCanceled)
+{
+    Console.WriteLine("PASS disposal during inference with queue");
+}
+Console.WriteLine("PASS all tests");

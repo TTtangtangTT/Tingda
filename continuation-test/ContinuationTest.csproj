@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseSharedCompilation>false</UseSharedCompilation>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="VoicePairs.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Desk/QuestionContinuation.cs" Link="QuestionContinuation.cs" />
+    <Compile Include="../Desk/PhraseTiming.cs" Link="PhraseTiming.cs" />
+  </ItemGroup>
+</Project>

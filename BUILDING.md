@@ -1,0 +1,111 @@
+# 听答 v1.1.4 构建与测试
+
+只改 C# 或 XAML 时，准备好编译依赖就能生成程序并跑五组测试。需要实际转写、在本机生成回答或验证完整应用时，再准备运行文件。
+
+以下命令都从 [TTtangtangTT/Tingda](https://github.com/TTtangtangTT/Tingda) 的源码根目录执行。
+
+## 1. 准备环境与编译依赖
+
+- 使用 Windows x64、Windows PowerShell 5.1 或 PowerShell 7，以及 **.NET 9 SDK x64**。可用 `dotnet --list-sdks` 检查。
+- 运行 WPF 应用需要 **.NET 桌面运行时 x64**。目标框架为 `net9.0-windows`，主程序允许使用更高主版本。用 `dotnet --list-runtimes` 查看 `Microsoft.WindowsDesktop.App`。测试项目建议保留 9.x 运行时。
+- 本地回答需要支持 AVX2、FMA 和 BMI2 的 x64 处理器。按应用收听的测试需要 Windows 11。
+
+**从 GitHub 获取的源码**不带 `nuget/` 和 `managed/`。首次运行下面的命令需要联网和 `curl.exe`。
+
+```powershell
+.\RestoreDeps.ps1
+```
+
+**已附带依赖的本地源码包**可直接离线检查。也可在联网电脑上完成还原，再把这两个目录复制到离线电脑的源码根目录。
+
+```powershell
+.\RestoreDeps.ps1 -VerifyOnly
+```
+
+脚本从 NuGet 官方源获取 NAudio.Core、NAudio.Wasapi 2.2.1 和 PdfPig 0.1.12，并从 org.k2fsa.sherpa.onnx 1.13.5 提取 `managed/sherpa-onnx.dll`。包与提取出的 DLL 都会核对 SHA-256。已有文件校验失败时，脚本保留原件。核实并移走异常文件后可重新还原。`NuGet.Config` 只使用本地 `nuget/`。
+
+## 2. 只编译程序
+
+```powershell
+.\Build.ps1 -AppDirectory . -AppOnly
+```
+
+`-AppDirectory` 是必填参数。此处用 `.` 指向源码根目录，输出为 `build/exe/听答.exe` 和 `LICENSE.txt`。此模式跳过模型和原生运行库，适合检查编译。要运行转写和问答，按下一节构建。
+
+需要同时跑源码测试时，直接执行下面的脚本即可。它会重新校验依赖、执行上述构建，再检查应用归组与断句、长停顿续接、合成音频转换、文件导入和全文检索。全程无需模型、音频设备或外部接口。
+
+```powershell
+.\Test-Source.ps1
+```
+
+## 3. 配合 Windows 运行包构建
+
+下载[听答 Windows x64 运行包](https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip)，解压到可写目录。链接指向最新版，复现旧版时请选与源码版本一致的运行包。把下面的 `$app` 改为直接包含 `听答 1.1.exe`、`speech/`、`brain/` 和 `licenses/` 的目录。
+
+```powershell
+$app = 'D:\听答'
+.\Build.ps1 -AppDirectory $app
+```
+
+从 `build/app/听答.exe` 启动，保留旁边的资源目录和许可文件。请直接打开 EXE，以便 Windows 应用程序清单中的 UTF-8 设置生效。输入目录与构建输出目录应分开。
+
+GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB 的 Qwen 回答模型需单独准备**。仅转写和使用外部接口回答时可跳过。
+
+要在本机回答或执行完整验证，请打开 **`$app` 里的「听答 1.1.exe」**，点击「获取模型」→「下载回答模型」。已有文件可点「选取已有文件」。听答先校验，再把文件放入当前程序旁的 `brain/`。若在构建前完成安装，上述构建会一并复制模型。若已安装在 `build/app`，可把 `$app` 改为该目录的绝对路径用于下一节的验证。
+
+## 4. 完整离线验证
+
+还原依赖、备齐模型后，可断网运行以下命令。每份包含权重的输出目录约占 2.8 GB，构建中还会产生中间文件。
+
+```powershell
+.\Build.ps1 -AppDirectory $app -Verify
+```
+
+`-Verify` 在 `build/check/` 生成独立验证版，不能与 `-AppOnly` 同用。验证使用内置合成语音、虚构资料和本机回环模拟接口，检查模型文件、窗口布局、转写、回答和取消等流程。可追加 `-Guide 'D:\听答快速上手.pdf'` 检查配套中文说明的导入。日志和截图在 `build/checks/<时间戳>/`，成功时 `verification.txt` 末尾为 `PASS integration`。
+
+### 按需运行专项测试
+
+下面三项复用 `$app\speech` 和内置 `Example.wav`，分别检查停顿续说、已提交问题之间的语音间隔、连续发言的长度保护。它们不需要 Qwen。
+
+```powershell
+dotnet run -c Release --project .\speech-test\SpeechTest.csproj "-p:AssetsDir=$app" -- --pause-test
+dotnet run -c Release --project .\speech-test\SpeechTest.csproj "-p:AssetsDir=$app" -- --gap-test
+dotnet run -c Release --project .\speech-test\SpeechTest.csproj "-p:AssetsDir=$app" -- --pause-stress
+```
+
+外观测试使用独立的空目录，检查中文字体和设置读写。窗口效果测试只创建隐藏窗口。
+
+```powershell
+$profileDir = Join-Path $PWD ("build/style-" + [Guid]::NewGuid().ToString('N'))
+dotnet run -c Release --project .\style-data-test\StyleTest.csproj -- $profileDir
+dotnet run -c Release --project .\effects-test\EffectsTest.csproj
+```
+
+Windows 11 上可用静默子进程验证进程身份。第二条命令还会通过已连接的输出设备播放极低电平测试信号，检查进程树的音频隔离和退出行为。
+
+```powershell
+dotnet run -c Release --project .\capture-test\CaptureTest.csproj -- --identity-test
+dotnet run -c Release --project .\capture-test\CaptureTest.csproj -- --process-test
+```
+
+## 5. 自编译 C++ 回答引擎
+
+一般构建可以直接用运行包中的 `brain/EchoBrain.dll`。如需修改引擎，准备 Visual Studio 2022 的「使用 C++ 的桌面开发」工具和 CMake 3.22 以上版本。按[原生组件说明](Desk/LocalBrainNative/README.md)获取并核验 llama.cpp **b6760** 源码。假设已解压到 `build/llama.cpp-b6760/`，在仓库根目录的开发者 PowerShell 执行
+
+```powershell
+$llama = (Resolve-Path -LiteralPath '.\build\llama.cpp-b6760').Path
+cmake -S .\Desk\LocalBrainNative -B .\build\native -G 'Visual Studio 17 2022' -A x64 "-DLLAMA_SOURCE=$llama"
+cmake --build .\build\native --config Release --target EchoBrain --parallel 6
+```
+
+将 `build/native/Release/EchoBrain.dll` 放到一份独立测试用的应用副本的 `brain/`，保留原版 DLL。把 `$app` 指向这份副本，运行加载、生成和中断测试。
+
+```powershell
+.\Desk\LocalBrainNative\Tests\Run.ps1 -AppDirectory $app
+```
+
+### 文件校验与版本
+
+- `Desk/LocalBrain.cs` 在加载前校验 `brain/Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。v1.1.4 的文件为 2,497,281,120 字节，SHA-256 为 `3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597`。其他量化版本仅改名无法通过校验。
+- `Desk/Transcriber.cs` 固定语音模型、词表和原生语音库的校验值。组件来源和许可见运行目录的 `speech/NOTICE.txt`、`brain/SOURCES.txt` 和 `licenses/`。
+- `Desk/ModelCatalog.cs` 按发布版 `EchoBrain.dll` 的大小和 SHA-256 检查文件。自编译的 DLL 可能与原版不同，此时「校验文件」或完整验证会报差异。需要复现发布版时，请使用原版 DLL。

@@ -1,0 +1,17 @@
+本地问答引擎及模型
+
+模型为 Qwen3-4B-Instruct-2507，使用 Unsloth 发布的 Q4_K_M 量化 GGUF。
+模型文件未经本项目修改。原始模型与量化版均声明使用 Apache License 2.0。
+完整许可见同目录 LICENSE-Qwen.txt。
+
+原模型 https://modelscope.cn/models/Qwen/Qwen3-4B-Instruct-2507
+量化版 https://modelscope.cn/models/unsloth/Qwen3-4B-Instruct-2507-GGUF
+权重文件 https://modelscope.cn/models/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/master/Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+模型大小 2497281120 字节
+SHA-256 3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597
+
+EchoBrain.dll 通过项目内 C++ 接口静态链接 llama.cpp b6760 和 ggml CPU 后端。
+源码 https://github.com/ggml-org/llama.cpp/tree/b6760
+许可 MIT，完整许可见同目录 LICENSE-llama.cpp.txt。
+本次发布 DLL 的 SHA-256 为 6554477ACA6F4FD978285CEEE573FE81E4A415F89BDE05993C1556D0F06C5799。
+编译步骤见源码目录 LocalBrainNative/README.md。

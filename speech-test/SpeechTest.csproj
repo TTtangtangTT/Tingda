@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssetsDir Condition="'$(AssetsDir)' == ''">../assets</AssetsDir>
+    <ApplicationManifest>../Desk/app.manifest</ApplicationManifest>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Desk/Transcriber.cs" Link="Transcriber.cs" />
+    <Compile Include="../Desk/SpeechPhrases.cs" Link="SpeechPhrases.cs" />
+    <Compile Include="../Desk/PhraseTiming.cs" Link="PhraseTiming.cs" />
+    <Content Include="../Desk/Example.wav" Link="Example.wav" CopyToOutputDirectory="PreserveNewest" />
+    <Reference Include="sherpa-onnx">
+      <HintPath Condition="Exists('$(AssetsDir)/speech/sherpa-onnx.dll')">$(AssetsDir)/speech/sherpa-onnx.dll</HintPath>
+      <HintPath Condition="!Exists('$(AssetsDir)/speech/sherpa-onnx.dll')">../managed/sherpa-onnx.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Content Include="$(AssetsDir)/speech/**/*" Exclude="$(AssetsDir)/speech/sherpa-onnx.dll"
+             Link="speech/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputType>Exe</OutputType>
+    <DefineConstants Condition="'$(CheckProductionPath)' != 'true'">VERIFICATION</DefineConstants>
+    <UseSharedCompilation>false</UseSharedCompilation>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('../Desk/AppearanceData.cs')">
+    <Compile Include="../Desk/AppearanceData.cs" Link="AppearanceData.cs" />
+  </ItemGroup>
+</Project>

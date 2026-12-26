@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.22)
+project(EchoBrain LANGUAGES C CXX)
+
+# Use the pinned, unmodified llama.cpp b6760 tree. Never load additional
+# backends from the working directory or download anything at runtime.
+if(NOT EXISTS "${LLAMA_SOURCE}/include/llama.h")
+    message(FATAL_ERROR "Set LLAMA_SOURCE to the absolute path of the llama.cpp source directory")
+endif()
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_AVX2 ON CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
+set(GGML_ACCELERATE OFF CACHE BOOL "" FORCE)
+set(GGML_CPU_REPACK ON CACHE BOOL "" FORCE)
+set(GGML_CCACHE OFF CACHE BOOL "" FORCE)
+add_subdirectory("${LLAMA_SOURCE}" llama EXCLUDE_FROM_ALL)
+
+add_library(EchoBrain SHARED EchoBrain.cpp)
+target_link_libraries(EchoBrain PRIVATE llama)
+target_compile_features(EchoBrain PRIVATE cxx_std_17)

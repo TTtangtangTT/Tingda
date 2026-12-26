@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.wav binary
+*.pdf binary
+*.ps1 text eol=crlf
+*.md text eol=lf
+*.txt text eol=lf
+assets/**/*.txt -text
+assets/**/*.md -text

@@ -1,0 +1,56 @@
+<Window x:Class="EchoDesk.AboutWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="关于听答" Width="628" Height="728" MinWidth="398" MinHeight="524"
+ Style="{StaticResource FrameStyle}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+ Background="{DynamicResource Surface}">
+ <Grid x:Name="AboutRoot" Margin="23,20,23,18">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,14">
+   <Image Source="{StaticResource TingDaLogo}" Width="54" Height="54" Margin="0,0,13,0"/>
+   <StackPanel VerticalAlignment="Center">
+    <StackPanel Orientation="Horizontal">
+     <TextBlock Text="听答" FontSize="23" FontWeight="Bold"/>
+     <TextBlock x:Name="VersionLabel" FontSize="13" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="10,3,0,0"/>
+    </StackPanel>
+    <TextBlock Text="面试与答辩助手" Style="{StaticResource Caption}"/>
+   </StackPanel>
+  </DockPanel>
+  <Grid Grid.Row="1">
+   <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+   </Grid.RowDefinitions>
+   <Border Background="{DynamicResource Wash}" CornerRadius="10" Padding="14,12">
+    <StackPanel>
+     <TextBlock Text="仅限非商业使用" Foreground="{DynamicResource Sea}" FontWeight="DemiBold" FontSize="15"/>
+     <TextBlock Style="{StaticResource Caption}" Foreground="{DynamicResource QuestionInk}" Margin="0,5,0,0"
+       Text="个人学习、非商业教学和科研可免费使用。请勿转售、收费代装或用于有偿服务。未经书面许可，请勿重新分发程序或修改版。"/>
+    </StackPanel>
+   </Border>
+   <DockPanel Grid.Row="1" Margin="0,10,0,9">
+    <Button x:Name="CopyAddress" DockPanel.Dock="Right" Click="CopyContact" Style="{StaticResource Flat}" Foreground="{DynamicResource Sea}" Content="复制邮箱" Padding="9,6"/>
+    <StackPanel VerticalAlignment="Center">
+     <TextBlock Text="许可咨询与使用反馈" Style="{StaticResource Caption}"/>
+     <TextBlock x:Name="Contact" TextWrapping="Wrap" FontFamily="Segoe UI" FontSize="16" FontWeight="SemiBold"/>
+    </StackPanel>
+   </DockPanel>
+   <Border Grid.Row="2" Background="{DynamicResource Soft}" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource Edge}" Padding="14,12,6,11">
+    <TextBox x:Name="LicenseText" Style="{StaticResource ReadOnly}" AutomationProperties.Name="听答非商业使用许可全文" Margin="0" FontSize="13" TextBlock.LineHeight="22" HorizontalScrollBarVisibility="Disabled"/>
+   </Border>
+  </Grid>
+  <Grid Grid.Row="2" Margin="0,14,0,0">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <TextBlock x:Name="Notice" Style="{StaticResource Caption}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
+   <DockPanel Grid.Row="1" LastChildFill="False">
+    <Button x:Name="CloseAbout" DockPanel.Dock="Right" IsCancel="True" Style="{StaticResource Primary}" Content="关闭" Padding="20,8"/>
+    <Button x:Name="Site" Click="OpenLink" Style="{StaticResource Flat}" Foreground="{DynamicResource Sea}" HorizontalAlignment="Left" Padding="6,7" Margin="-4,0,6,0">
+     <StackPanel Orientation="Horizontal"><TextBlock Text="项目主页"/><TextBlock Margin="6,0,0,0" Text="&#xE8A7;" Style="{StaticResource Glyph}" FontSize="12"/></StackPanel>
+    </Button>
+    <Button x:Name="Source" Click="OpenLink" Style="{StaticResource Flat}" Foreground="{DynamicResource Sea}" HorizontalAlignment="Left" Padding="6,7">
+     <StackPanel Orientation="Horizontal"><TextBlock Text="GitHub 源码"/><TextBlock Margin="6,0,0,0" Text="&#xE8A7;" Style="{StaticResource Glyph}" FontSize="12"/></StackPanel>
+    </Button>
+   </DockPanel>
+  </Grid>
+ </Grid>
+</Window>

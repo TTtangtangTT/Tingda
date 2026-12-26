@@ -1,0 +1,240 @@
+<Window x:Class="EchoDesk.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:EchoDesk" Title="听答 · 面试与答辩助手" Width="1070" Height="744" MinHeight="560" MinWidth="858" WindowStartupLocation="CenterScreen" Style="{StaticResource FrameStyle}"
+ PreviewKeyDown="WindowKeys" Closed="CloseApp">
+ <Grid x:Name="Root" Background="{DynamicResource Page}">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Edge}" Background="{DynamicResource Surface}">
+   <DockPanel Margin="23,14" LastChildFill="False" x:Name="TopBar">
+    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button x:Name="BrandButton" Style="{StaticResource Flat}" Click="ShowAbout" ToolTip="关于听答、非商业使用许可与联系邮箱" AutomationProperties.Name="关于听答" Padding="1,0" Margin="-2,-1">
+     <StackPanel Orientation="Horizontal">
+     <Viewbox Width="38" Height="38" Margin="-2,-1,0,-1" VerticalAlignment="Center" AutomationProperties.Name="听答标志">
+      <Grid Width="100" Height="100">
+       <Path Data="{StaticResource Bubble}" Fill="{DynamicResource Emblem}"/>
+       <Path Data="{StaticResource Wave}" Stroke="White" StrokeThickness="8.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+      </Grid>
+     </Viewbox>
+     <TextBlock x:Name="AppName" Text="听答" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Margin="9,0,0,0"/>
+     </StackPanel>
+     </Button>
+     <Button x:Name="MiniStart" Style="{StaticResource Primary}" Visibility="Collapsed" Margin="10,0,0,0" Content="开始收听" Padding="11,6" Click="StartClick"/>
+     <Border x:Name="HeaderDivider" Width="1" Background="{DynamicResource Edge}" Margin="21,7"/>
+     <ComboBox x:Name="ScenePicker" Width="124" SelectionChanged="SceneChanged" ToolTip="问答场景" AutomationProperties.Name="问答场景"/>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button x:Name="NotesButton" Click="EditNotes" Style="{StaticResource Flat}" ToolTip="粘贴或导入简历、项目、论文摘要">
+      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8A5;"/><TextBlock x:Name="NotesText" Text="背景资料" Margin="7,0,0,0"/></StackPanel>
+     </Button>
+     <Button x:Name="LookButton" Click="OpenLook" Style="{StaticResource Flat}" Margin="3,0" ToolTip="外观、透明度与字体  Ctrl+," AutomationProperties.Name="外观">
+      <StackPanel Orientation="Horizontal">
+       <Grid Width="18" Height="18" VerticalAlignment="Center">
+        <Path Stroke="{DynamicResource Sea}" Fill="{DynamicResource Wash}" StrokeThickness="1.55" StrokeLineJoin="Round" Data="M9,1.25 C4,1.25 1.2,5.25 1.2,9.1 C1.2,13.6 4.8,16.75 9.5,16.75 C11.8,16.75 12.3,15.45 11.55,13.95 C10.9,12.65 11.8,11.55 13.1,11.55 L14.5,11.55 C16.1,11.55 16.85,10.4 16.85,8.85 C16.85,5.05 13.55,1.25 9,1.25 Z"/>
+        <Path Fill="{DynamicResource Sea}" Data="M4.2,9.8 a1.15,1.15 0 1 1 2.3,0 a1.15,1.15 0 1 1 -2.3,0 M6.7,5.7 a1.15,1.15 0 1 1 2.3,0 a1.15,1.15 0 1 1 -2.3,0 M11.1,6.8 a1.15,1.15 0 1 1 2.3,0 a1.15,1.15 0 1 1 -2.3,0"/>
+       </Grid>
+       <TextBlock x:Name="LookLabel" Text="外观" MinWidth="28" Margin="7,0,0,0"/>
+      </StackPanel>
+     </Button>
+     <Button x:Name="SettingsButton" Click="EditSettings" Style="{StaticResource Flat}" Margin="3,0" ToolTip="回答长度、本地模型信息和外部接口">
+      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE713;"/><TextBlock Text="设置" Margin="7,0,0,0"/></StackPanel>
+     </Button>
+     <Border x:Name="ToolDivider" Width="1" Background="{DynamicResource Edge}" Margin="8,7"/>
+     <Button x:Name="Pin" Click="PinClick" Style="{StaticResource Flat}" ToolTip="窗口始终置顶">
+      <StackPanel Orientation="Horizontal"><TextBlock x:Name="PinIcon" Style="{StaticResource Glyph}" Text="&#xE718;"/><TextBlock x:Name="PinText" Text="置顶" Margin="7,0,0,0"/></StackPanel>
+     </Button>
+     <Button Click="CompactClick" Style="{StaticResource Flat}" ToolTip="切换精简窗口  Ctrl+M" Margin="3,0,0,0">
+      <StackPanel Orientation="Horizontal"><TextBlock x:Name="CompactIcon" Style="{StaticResource Glyph}" Text="&#xE73F;"/><TextBlock x:Name="CompactText" Text="精简窗口" Margin="7,0,0,0"/></StackPanel>
+     </Button>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+  <Border x:Name="Notice" Grid.Row="1" Margin="20,10,20,0" Padding="13,5,5,5" Background="{DynamicResource AlertBackground}" CornerRadius="8" Visibility="Collapsed">
+   <DockPanel>
+    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="关闭提示" Click="Dismiss"/>
+    <TextBlock x:Name="NoticeText" TextWrapping="Wrap" Foreground="{DynamicResource AlertInk}" FontSize="13" VerticalAlignment="Center"/>
+   </DockPanel>
+  </Border>
+  <Grid x:Name="ContentGrid" Grid.Row="2" Margin="20,18,20,0">
+   <Grid.ColumnDefinitions><ColumnDefinition x:Name="LeftColumn" Width="36*" MinWidth="325"/><ColumnDefinition Width="64*"/></Grid.ColumnDefinitions>
+   <Border x:Name="LeftPanel" Style="{StaticResource Panel}" Margin="0,0,16,0">
+    <Grid>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <StackPanel Margin="18,15,18,0">
+      <DockPanel Margin="0,0,0,14">
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <Ellipse x:Name="Dot" Fill="{DynamicResource Muted}" Width="7" Height="7" Margin="0,1,6,0"/>
+        <TextBlock x:Name="LiveLabel" Style="{StaticResource Caption}" Text="未收听"/>
+        <TextBlock x:Name="Time" Text="00:00" FontFamily="Consolas" FontSize="14" Margin="9,1,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+       </StackPanel>
+       <StackPanel Orientation="Horizontal">
+        <Path Data="M0,7 L0,11 M4,3 L4,14 M8,0 L8,17 M12,5 L12,12 M16,6 L16,10" Stroke="{DynamicResource Sea}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,9,0"/>
+        <TextBlock Style="{StaticResource Title}" Text="实时转写"/>
+       </StackPanel>
+      </DockPanel>
+      <Border x:Name="SourceMode" Margin="0,0,0,9" Padding="3" CornerRadius="9" Background="{DynamicResource SwitchBase}" Visibility="Collapsed">
+       <UniformGrid Columns="2">
+        <Button x:Name="SpeakerMode" Content="播放设备" Click="ChangeMode" Style="{StaticResource Flat}" Padding="3,5" Foreground="{DynamicResource Sea}" Background="{DynamicResource SelectedTab}" ToolTip="收听所选扬声器或耳机上的全部声音"/>
+        <Button x:Name="AppMode" Content="指定应用" Click="ChangeMode" Style="{StaticResource Flat}" Padding="3,5" ToolTip="只收听选定应用及其子进程，减少其他应用的干扰"/>
+       </UniformGrid>
+      </Border>
+      <DockPanel Margin="0,0,0,10">
+       <Button x:Name="Refresh" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Margin="3,1,-5,0" VerticalAlignment="Top" Content="&#xE72C;" Click="RefreshDevices" ToolTip="刷新收听来源" AutomationProperties.Name="刷新收听来源"/>
+       <Grid>
+        <ComboBox x:Name="DevicePicker" FontSize="13" SelectionChanged="DeviceChanged" AutomationProperties.Name="会议播放设备"/>
+        <local:SourcePicker x:Name="AppPicker" Visibility="Collapsed"/>
+       </Grid>
+      </DockPanel>
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+       <Button x:Name="Start" Style="{StaticResource Primary}" Height="43" Click="StartClick" ToolTip="开始或停止收听  Ctrl+R">
+        <StackPanel Orientation="Horizontal"><TextBlock x:Name="StartIcon" Text="&#xE768;" Style="{StaticResource Glyph}"/><TextBlock x:Name="StartText" Text="开始收听" Margin="8,0,0,0"/></StackPanel>
+       </Button>
+       <Button x:Name="CutSentence" Grid.Column="1" Content="立即断句" Click="FinishPhrase" Visibility="Collapsed" Margin="8,0,0,0" Padding="10,8" ToolTip="结束当前句子并识别  Ctrl+J"/>
+      </Grid>
+      <Grid Margin="0,12,0,13">
+       <UniformGrid x:Name="Meter" Columns="30" Height="5" VerticalAlignment="Center"/>
+      </Grid>
+      <Border Height="1" Background="{DynamicResource Edge}"/>
+     </StackPanel>
+     <Grid Grid.Row="1" Margin="0,4" SizeChanged="FeedSizeChanged">
+      <ScrollViewer x:Name="FeedScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
+       <StackPanel Margin="13,4,13,10">
+        <StackPanel x:Name="Feed"/>
+        <Border x:Name="DraftBox" Margin="4,9,4,0" Padding="10" Background="{DynamicResource Wash}" CornerRadius="7" Visibility="Collapsed">
+         <StackPanel>
+          <TextBlock x:Name="DraftState" Text="正在转写" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="0,0,0,4"/>
+          <TextBlock x:Name="DraftText" Style="{StaticResource Caption}" FontFamily="{DynamicResource ReadingFont}" FontSize="{DynamicResource TranscriptSize}" LineHeight="{DynamicResource TranscriptLeading}" Foreground="{DynamicResource Sea}"/>
+         </StackPanel>
+        </Border>
+       </StackPanel>
+      </ScrollViewer>
+      <StackPanel x:Name="Intro" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0">
+       <Grid x:Name="Wave" Height="72" Margin="0,0,0,12" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Ellipse Width="72" Height="72" Fill="{DynamicResource Tint}"/>
+        <Ellipse Width="56" Height="56" Fill="{DynamicResource Wash}"/>
+        <Path Stroke="{DynamicResource AccentStroke}" StrokeThickness="3.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+         Data="M0,13 L0,17 M6,8 L6,22 M12,1 L12,29 M18,10 L18,20 M24,5 L24,25 M30,12 L30,18"/>
+       </Grid>
+       <TextBlock x:Name="IntroTitle" HorizontalAlignment="Center" FontWeight="DemiBold" FontSize="16" Text="准备接收会议声音"/>
+       <TextBlock x:Name="IntroText" TextAlignment="Center" Style="{StaticResource Caption}" Margin="0,8,0,0" Text="选择和会议相同的扬声器或耳机&#xA;只收听播放声，不打开麦克风"/>
+       <Button x:Name="ExampleAudio" Style="{StaticResource Flat}" HorizontalAlignment="Center" Margin="0,12,0,0" Background="{DynamicResource Wash}" Foreground="{DynamicResource Sea}" Padding="14,7" Click="DemoClick" ToolTip="内置提问会停顿约 2 秒再继续，自动合并为一题。不访问扬声器或麦克风。" AutomationProperties.Name="试用内置音频">
+        <StackPanel Orientation="Horizontal">
+         <Path Data="M1,1 L9,6 L1,11 Z" Stroke="{DynamicResource Sea}" StrokeLineJoin="Round" StrokeThickness="1.4" Margin="0,0,7,0" VerticalAlignment="Center"/>
+         <TextBlock Text="试用内置音频"/>
+        </StackPanel>
+       </Button>
+      </StackPanel>
+     </Grid>
+     <Border Grid.Row="2" Padding="16,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Edge}">
+      <DockPanel>
+       <ComboBox x:Name="AutoPicker" DockPanel.Dock="Right" Width="126" FontSize="13" SelectionChanged="AutoChanged" AutomationProperties.Name="自动回答方式"/>
+       <TextBlock Text="回答方式" Style="{StaticResource Caption}"/>
+      </DockPanel>
+     </Border>
+    </Grid>
+   </Border>
+   <Border x:Name="AnswerPanel" Grid.Column="1" Style="{StaticResource Panel}">
+    <Grid>
+     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+     </Grid.RowDefinitions>
+     <Border x:Name="MiniBar" Visibility="Collapsed" Padding="13,5" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Edge}">
+      <DockPanel>
+       <Ellipse x:Name="MiniDot" Width="6" Height="6" Fill="{DynamicResource Sea}" DockPanel.Dock="Left" Margin="0,0,7,0"/>
+       <TextBlock x:Name="MiniLive" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="63" Margin="0,0,7,0"/>
+      </DockPanel>
+     </Border>
+     <DockPanel Grid.Row="1" x:Name="AnswerHeader" Margin="20,11,14,10">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+       <Button x:Name="Smaller" Click="ResizeFont" Style="{StaticResource Flat}" FontFamily="Segoe UI" Content="A−" FontSize="15" ToolTip="缩小回答字号"/>
+       <Button x:Name="Larger" Click="ResizeFont" Style="{StaticResource Flat}" FontFamily="Segoe UI" Content="A+" FontSize="16" ToolTip="放大回答字号"/>
+       <Border Background="{DynamicResource Edge}" Width="1" Margin="4,8"/>
+       <Button x:Name="History" Style="{StaticResource Flat}" IsEnabled="False" Click="ShowHistory" ToolTip="查看本次会话中的问题">
+        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE81C;"/><TextBlock x:Name="HistoryLabel" Text="历史问题" Margin="6,0,0,0"/></StackPanel>
+       </Button>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal">
+       <Path x:Name="AnswerSymbol" Data="M1,4 C1,2 2,1 4,1 L15,1 C17,1 18,2 18,4 L18,12 C18,14 17,15 15,15 L9,15 L4,18.7 L4,15 C2,15 1,14 1,12 Z M5.7,6.2 L13.3,6.2 M5.7,10 L10.8,10" Stroke="{DynamicResource Sea}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,9,0"/>
+       <TextBlock Text="回答建议" Style="{StaticResource Title}"/>
+       <Grid x:Name="AnswerTag" VerticalAlignment="Center" Margin="11,0,0,0">
+        <Button x:Name="ModelEntry" Style="{StaticResource Flat}" Background="{DynamicResource Wash}" Foreground="{DynamicResource Sea}"
+           Padding="7,4" Click="ShowLocalModels" AutomationProperties.Name="查看本地模型信息">
+         <StackPanel Orientation="Horizontal">
+          <TextBlock x:Name="LocalEntryText" Text="本地模型" FontSize="12" VerticalAlignment="Center"/>
+          <TextBlock Text="&#xE946;" FontSize="12" Style="{StaticResource Glyph}" Margin="5,0,0,0"/>
+         </StackPanel>
+        </Button>
+        <Border x:Name="EngineBadge" CornerRadius="5" Background="{DynamicResource Wash}" Padding="8,3" Visibility="Collapsed">
+         <TextBlock x:Name="EngineLabel" FontSize="12" MinWidth="51" TextAlignment="Center" Foreground="{DynamicResource Sea}"/>
+        </Border>
+       </Grid>
+       <Button x:Name="CheckReference" AutomationProperties.Name="核对资料" Margin="4,0,0,0" Style="{StaticResource Flat}" Foreground="{DynamicResource Sea}" ToolTip="查看本题引用的背景资料片段" Click="ViewReference" Visibility="Collapsed">
+        <StackPanel Orientation="Horizontal">
+         <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" FontSize="14"/>
+         <TextBlock x:Name="ReferenceLabel" Text="核对资料" Margin="5,0,0,0"/>
+        </StackPanel>
+       </Button>
+      </StackPanel>
+     </DockPanel>
+     <Border x:Name="QuestionFrame" Grid.Row="2" Margin="18,3,18,2" Padding="14,11,7,12" CornerRadius="10" Background="{DynamicResource QuestionFill}" BorderThickness="1" BorderBrush="{DynamicResource Wash}" Visibility="Collapsed">
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE70F;" ToolTip="修改问题" Click="EditQuestion" VerticalAlignment="Top" Margin="6,0,0,0"/>
+       <StackPanel>
+        <TextBlock x:Name="Origin" FontSize="12" Foreground="{DynamicResource Sea}" Margin="2,0,0,4"/>
+        <TextBox x:Name="QuestionText" MaxHeight="84" Style="{StaticResource ReadOnly}" Foreground="{DynamicResource QuestionInk}" FontFamily="{DynamicResource ReadingFont}" FontSize="{DynamicResource QuestionSize}" FontWeight="DemiBold" TextBlock.LineHeight="{DynamicResource QuestionLeading}" TextBlock.LineStackingStrategy="BlockLineHeight"/>
+       </StackPanel>
+      </DockPanel>
+     </Border>
+     <Grid Grid.Row="3">
+      <ScrollViewer x:Name="StarterScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,3,0" VerticalContentAlignment="Center">
+       <StackPanel x:Name="Starter" VerticalAlignment="Center" Margin="31,12,28,16" MaxWidth="540">
+        <TextBlock x:Name="StarterHeading" Text="从一个面试问题开始" FontSize="25" FontWeight="DemiBold" TextWrapping="Wrap"/>
+        <TextBlock x:Name="StarterCaption" Style="{StaticResource Caption}" Margin="1,8,0,17" Text="收听会议后，识别到的问题会在这里自动作答。也可以试试下面的问题。"/>
+        <StackPanel x:Name="Examples"/>
+        <Button x:Name="PromptNotes" Click="EditNotes" Style="{StaticResource Flat}" HorizontalAlignment="Left" Padding="1,7" Margin="0,9,0,0" Foreground="{DynamicResource Sea}">
+         <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE710;" FontSize="13"/><TextBlock x:Name="PromptNotesText" Text="添加简历或项目资料，让回答更贴合你的经历" Margin="6,0,0,0"/></StackPanel>
+        </Button>
+       </StackPanel>
+      </ScrollViewer>
+      <TextBox x:Name="Output" Style="{StaticResource ReadOnly}" Margin="21,12,12,4" FontSize="{DynamicResource AnswerSize}" FontFamily="{DynamicResource ReadingFont}" FontWeight="{DynamicResource ReadingWeight}" TextBlock.LineHeight="{DynamicResource AnswerLeading}" TextBlock.LineStackingStrategy="BlockLineHeight" Visibility="Collapsed"/>
+      <TextBlock x:Name="Working" Text="正在准备回答…" Margin="23,16" FontSize="15" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Visibility="Collapsed"/>
+     </Grid>
+     <DockPanel Grid.Row="4" x:Name="AnswerTools" Visibility="Collapsed" Margin="13,4,15,9">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+       <Button x:Name="Interrupt" Style="{StaticResource Flat}" Click="StopAnswer" Foreground="{DynamicResource Danger}" Content="停止生成" Visibility="Collapsed"/>
+       <Button x:Name="Retry" Style="{StaticResource Flat}" Click="RetryClick">
+        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72C;" Style="{StaticResource Glyph}" FontSize="14"/><TextBlock Text="重新生成" Margin="6,0,0,0"/></StackPanel>
+       </Button>
+       <Button x:Name="Copy" Style="{StaticResource Flat}" Click="CopyClick">
+        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8C8;" Style="{StaticResource Glyph}" FontSize="14"/><TextBlock x:Name="CopyLabel" Text="复制" Margin="6,0,0,0"/></StackPanel>
+       </Button>
+      </StackPanel>
+      <TextBlock x:Name="Status" Style="{StaticResource Caption}" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+     </DockPanel>
+     <Border x:Name="Composer" Grid.Row="5" Background="{DynamicResource Soft}" BorderBrush="{DynamicResource FieldEdge}" BorderThickness="1" CornerRadius="11" Padding="11,9,10,9" Margin="17,0,17,17">
+      <DockPanel>
+       <Button x:Name="Submit" DockPanel.Dock="Right" Click="AskClick" Style="{StaticResource Primary}" VerticalAlignment="Bottom" Padding="16,9" ToolTip="发送问题  Enter">
+        <StackPanel Orientation="Horizontal"><TextBlock Text="提问"/><TextBlock Text="&#xE898;" Style="{StaticResource Glyph}" Margin="7,0,0,0" FontSize="14"/></StackPanel>
+       </Button>
+       <Grid Margin="0,0,8,0">
+        <TextBox x:Name="Input" FontFamily="{DynamicResource ReadingFont}" BorderThickness="0" Background="Transparent" Padding="2,6" FontSize="15" AcceptsReturn="True" TextWrapping="Wrap" MinLines="1" MaxLines="4" VerticalScrollBarVisibility="Auto" MaxLength="2800" PreviewKeyDown="InputKeys" TextChanged="TextChanged" AutomationProperties.Name="手动输入问题" ToolTip="Enter 发送，Shift+Enter 换行。本地模型对超过 720 字的问题只保留首尾，长资料建议放入背景资料。"/>
+        <TextBlock x:Name="InputHint" IsHitTestVisible="False" Text="输入或修改问题，按 Enter 发送" Foreground="{DynamicResource Faint}" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+       </Grid>
+      </DockPanel>
+     </Border>
+    </Grid>
+   </Border>
+  </Grid>
+  <DockPanel x:Name="Footer" Grid.Row="3" Margin="22,6,17,7">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+    <Button x:Name="LicenseButton" Style="{StaticResource Flat}" Content="仅限非商业使用" Foreground="{DynamicResource Muted}" FontSize="12" Padding="8,5" Click="ShowAbout" ToolTip="查看完整许可、主页和联系邮箱"/>
+    <Border Width="1" Margin="4,8" Background="{DynamicResource Edge}"/>
+    <Button x:Name="Export" Style="{StaticResource Flat}" Content="导出记录" Click="ExportLog" IsEnabled="False"/>
+    <Button x:Name="Clear" Style="{StaticResource Flat}" Content="清空会话" Click="ClearClick" IsEnabled="False"/>
+   </StackPanel>
+   <TextBlock DockPanel.Dock="Left" Text="&#xE72E;" Style="{StaticResource Glyph}" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,0,6,0"/>
+   <TextBlock x:Name="Privacy" Style="{StaticResource Caption}" FontSize="12" Text="本地处理  ·  不保存录音  ·  回答仅供参考，请遵守会议规则" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+  </DockPanel>
+ </Grid>
+</Window>

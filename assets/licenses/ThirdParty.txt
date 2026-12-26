@@ -1,0 +1,13 @@
+听答 · 第三方组件
+
+NAudio.Core 2.2.1 和 NAudio.Wasapi 2.2.1
+© Mark Heath 2023   MIT License   见 NAudio.txt
+https://github.com/naudio/NAudio/tree/v2.2.1
+
+PdfPig 0.1.12 by UglyToad and contributors
+Apache License 2.0   见 Apache-2.0.txt
+https://github.com/UglyToad/PdfPig/tree/599ce04bef756a6a831b65956e9b5d445d063bde
+https://www.nuget.org/packages/PdfPig/0.1.12
+
+语音识别与回答模型、原生计算组件的来源和许可分别见 speech/NOTICE.txt 与 brain/SOURCES.txt。
+内置试用问题由 Windows 的中文语音合成，内容仅用于检查转写和问答流程。

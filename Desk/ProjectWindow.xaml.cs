@@ -1,0 +1,439 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace EchoDesk;
+
+public partial class ProjectWindow : Window
+{
+    private readonly LocalBrain brain;
+    private readonly Options config;
+    private readonly Func<bool> idle;
+    private readonly List<ProjectDocument> files=[];
+    private CancellationTokenSource? job;
+    private ProjectLibrary? library;
+    private bool closed, loading, summarizing;
+    private string[] problems=[];
+    internal ProjectLibrary? Result {get; private set;}
+    internal ProjectLibrary? Preview => library;
+    private static Visibility When(bool value)=>value?Visibility.Visible:Visibility.Collapsed;
+
+    internal ProjectWindow(Options current,LocalBrain local,Func<bool> canAutoAnalyze)
+    {
+        config=current;
+        brain=local;
+        idle=canAutoAnalyze;
+        InitializeComponent();
+        Height=Math.Min(Height,SystemParameters.WorkArea.Height-8);
+        Width=Math.Min(Width,SystemParameters.WorkArea.Width-8);
+        if(current.Scene==Scene.Defence)
+            Placeholder.Text="例如\n论文题目　……\n研究问题　……\n技术路线和选择依据　……\n对照实验、主要结论和局限　……";
+        pulse.Tick+=AdvanceWork;
+        Closed+=(_,_)=>{closed=true;pulse.Stop();pulse.Tick-=AdvanceWork;job?.Cancel();};
+        SetLibrary(current.Project);
+        Strict.Checked+=(_,_)=>UpdatePrivacy();
+        Strict.Unchecked+=(_,_)=>UpdatePrivacy();
+        UpdatePrivacy();
+        Explain();
+    }
+    private void UpdatePrivacy()
+    {
+        PrivacyNote.Text=Strict.IsChecked==true?"本机摘取原文或计算时延差值，提问不发给模型。":config.Remote
+            ? "提问和相关文字会发至 "+new Uri(config.Endpoint).Host+"。"
+            : "优先参考原文，模型可补充通用知识。";
+        PrivacyNote.SetResourceReference(TextBlock.ForegroundProperty,config.Remote && Strict.IsChecked!=true?"AlertInk":"Muted");
+    }
+    private void Explain(string? details=null,bool warning=false)
+    {
+        HideWork();
+        ProgressText.Text=details??"资料留在本次会话中。另存的项目可用当前 Windows 账户重新打开。";
+        ProgressText.SetResourceReference(TextBlock.ForegroundProperty,warning?"AlertInk":"Muted");
+    }
+    private bool Changed => library==null ? files.Count!=0 || !string.IsNullOrWhiteSpace(Notes.Text)
+        : library.Notes!=Notes.Text.Trim() || !library.Files.SequenceEqual(files);
+
+    private void SetLibrary(ProjectLibrary? data)
+    {
+        loading=true;
+        library=data;
+        files.Clear();
+        if(data!=null) files.AddRange(data.Files);
+        Notes.Text=data?.Notes??"";
+        Strict.IsChecked=data?.Strict==true;
+        Query.Text="";
+        loading=false;
+        RenderFiles();
+        RefreshSummary();
+        SetTab(data==null || data.Files.Length==0 ? NotesTab : OverviewTab);
+    }
+    private void SetTab(Button tab)
+    {
+        foreach(var button in new[]{OverviewTab,SourceTab,NotesTab})
+        {
+            button.SetResourceReference(BackgroundProperty,button==tab?"Wash":"TransparentBrush");
+            button.SetResourceReference(ForegroundProperty,button==tab?"Sea":"Muted");
+            button.FontWeight=button==tab?FontWeights.SemiBold:FontWeights.Normal;
+        }
+        ManualPane.Visibility=When(tab==NotesTab);
+        OverviewPane.Visibility=When(tab==OverviewTab);
+        SourcePane.Visibility=When(tab==SourceTab);
+        if(tab==SourceTab && library!=null) ShowSearch();
+    }
+    private async void SwitchTab(object sender,RoutedEventArgs e)
+    {
+        if(sender is not Button tab) return;
+        if(tab!=NotesTab && Changed)
+        {
+            if(job!=null)return;
+            if(!await Run(async ct=>{await Build(ct);RefreshSummary();Explain();}))return;
+        }
+        SetTab(tab);
+    }
+    private void RefreshSummary()
+    {
+        var hasSummary=library?.Summary.Length>0;
+        SummaryTitle.Text=hasSummary?"模型归纳 · 请核对":library==null?"整理项目背景":"自动提取的要点";
+        Overview.Text=hasSummary?library!.Summary:library!=null?
+            library.Highlights.Length>0?ProjectLibrary.Sources(library.Highlights):"未提取到可用的要点，请检查导入文字。"
+            :"导入项目文件或粘贴补充说明，听答会从资料中提取项目目标、技术方案、个人职责、结果和局限。\n\n提问时按相关性检索原文，生成回答后可点击「核对资料」查看对应片段。";
+        Overview.ScrollToHome();
+        Analyze.Content=config.Remote?"用 API 归纳":hasSummary?"重新归纳":"本地归纳";
+        SummaryNote.Text=config.Remote
+            ?"点击「用 API 归纳」会发送选取的原文片段，最多 7,400 字。可在「查找原文」中预览。"
+            :"概览只用于快速了解项目。回答会重新查找原文，可在「核对资料」中查看出处。";
+        QueryHint.Visibility=When(Query.Text.Length==0);
+        RefreshControls();
+    }
+    private void RefreshControls()
+    {
+        bool busy=job!=null;
+        bool canEdit=!busy||summarizing;
+        bool hasText=files.Count>0 || !string.IsNullOrWhiteSpace(Notes.Text);
+        ApplyProject.IsEnabled=canEdit;
+        ProjectActions.IsEnabled=!busy;
+        SaveProjectButton.IsEnabled=hasText;
+        AddFiles.IsEnabled=RemoveAll.IsEnabled=FilesList.IsEnabled=Notes.IsEnabled=!busy;
+        Strict.IsEnabled=!busy && hasText;
+        Strict.Opacity=hasText?1:.6;
+        if(!hasText)Strict.IsChecked=false;
+        Analyze.IsEnabled=!busy && hasText;
+        StopWork.Visibility=When(busy);
+        StopWork.IsEnabled=job?.IsCancellationRequested!=true;
+        Find.IsEnabled=hasText && canEdit;
+        OverviewTab.IsEnabled=SourceTab.IsEnabled=NotesTab.IsEnabled=canEdit;
+        Issues.Visibility=When(problems.Length!=0 && !busy);
+        Issues.Content=$"查看跳过的 {problems.Length} 项";
+        Total.Text=hasText?$"{files.Sum(d=>d.Length)+Notes.Text.Trim().Length:N0} 字":"本次使用";
+        Count.Text=$"{Notes.Text.Length:N0} / 60,000";
+        Placeholder.Visibility=When(Notes.Text.Length==0);
+    }
+
+    private void RenderFiles()
+    {
+        FilesLabel.Text=$"已导入 {files.Count} 份";
+        RemoveAll.Visibility=FilesScroll.Visibility=When(files.Count>0);
+        DropHint.Visibility=When(files.Count==0);
+        FilesList.Children.Clear();
+        foreach(var doc in files)
+        {
+            var row=new DockPanel{Margin=new(0,1,0,2)};
+            var remove=new Button{Content="\uE711",Style=(Style)FindResource("IconButton"),FontSize=11,ToolTip="移除 "+doc.Name};
+            System.Windows.Automation.AutomationProperties.SetName(remove,"移除 "+doc.Name);
+            DockPanel.SetDock(remove,Dock.Right);
+            remove.Click+=async (_,_)=>await ReplaceFiles(files.Where(x=>x!=doc).ToArray());
+            row.Children.Add(remove);
+            var name=new TextBlock{Text=doc.Name,TextTrimming=TextTrimming.CharacterEllipsis,FontSize=13,FontWeight=FontWeights.Medium};
+            var information=new TextBlock{Text=$"{System.IO.Path.GetExtension(doc.Name).TrimStart('.').ToUpperInvariant()}    {doc.Length:N0} 字",FontSize=12,Margin=new(0,3,0,0)};
+            information.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+            var content=new StackPanel();
+            content.Children.Add(name);content.Children.Add(information);
+            var preview=new Button{Style=(Style)FindResource("Flat"),Content=content,HorizontalContentAlignment=HorizontalAlignment.Stretch,
+                Padding=new(5,7,2,7),ToolTip="查看提取的正文\n"+doc.Name};
+            System.Windows.Automation.AutomationProperties.SetName(preview,"查看 "+doc.Name);
+            preview.Click+=(_,_)=>ShowDocument(doc);
+            row.Children.Add(preview);
+            FilesList.Children.Add(row);
+        }
+        RefreshControls();
+    }
+    private void ShowDocument(ProjectDocument doc)
+    {
+        var pages=new List<string>();
+        foreach(var part in doc.Parts)
+        {
+            for(int offset=0;offset<part.Text.Length;)
+            {
+                int size=Math.Min(8000,part.Text.Length-offset);
+                if(offset+size<part.Text.Length && char.IsLowSurrogate(part.Text[offset+size]))size--;
+                var paragraph=$"【{part.Location}】\n{part.Text.Substring(offset,size)}";
+                if(pages.Count==0||pages[^1].Length+paragraph.Length>8500) pages.Add(paragraph);
+                else pages[^1]+="\n\n"+paragraph;
+                offset+=size;
+            }
+        }
+        ReadDialog.Open(this,doc.Name,"提取的文字可能丢失版式和图片，请对照原文件核对。",pages);
+    }
+    private void SeeIssues(object sender,RoutedEventArgs e)
+    {
+        if(problems.Length==0)return;
+        ReadDialog.Open(this,"未导入的资料","其他成功导入的文件不受影响。",problems.Chunk(50).Select(p=>string.Join("\n\n",p)).ToList());
+    }
+    private void NotesChanged(object sender,TextChangedEventArgs e)
+    {
+        if(loading || Count==null || ApplyProject==null)return;
+        RefreshControls();
+        Explain("补充说明与文件一起检索。点击「项目概览」可刷新提取结果。");
+    }
+    private void ClearNotes(object sender,RoutedEventArgs e){if(job!=null)return;Notes.Clear();Notes.Focus();}
+    private void QueryChanged(object sender,TextChangedEventArgs e){if(QueryHint!=null)QueryHint.Visibility=When(Query.Text.Length==0);}
+    private void QueryKey(object sender,KeyEventArgs e)
+    {
+        if(e.Key==Key.Enter){e.Handled=true;ShowSearch();}
+    }
+    private void FindClick(object sender,RoutedEventArgs e)=>ShowSearch();
+    private void ShowSearch()
+    {
+        var q=Query.Text.Trim();
+        var hits=library==null?[]:q.Length==0?library.AnalysisEvidence(config.Remote):library.Select(q,"",config.Remote);
+        MatchLabel.Text=q.Length==0?$"归纳使用的原文片段 · {hits.Length} 处":$"本地检索 · 匹配 {hits.Length} 处，未调用模型";
+        Matches.Text=hits.Length>0?ProjectLibrary.Sources(hits):library==null?"先导入项目文件或填写补充说明。":"未找到相关原文。试试文件名、项目名称或更具体的术语。";
+        Matches.ScrollToHome();
+    }
+
+    private async Task<bool> Run(Func<CancellationToken,Task> action, bool summary=false)
+    {
+        if(job!=null || closed) return false;
+        using var run=job=new CancellationTokenSource();
+        summarizing=summary;
+        RefreshControls();
+        try
+        {
+            await action(run.Token);
+            return !run.IsCancellationRequested && !closed;
+        }
+        catch(OperationCanceledException) when(run.IsCancellationRequested)
+        {
+            if(!closed) Explain(summary?"归纳已停止，仍可检索已导入的资料。":"操作已取消，资料保持不变。");
+        }
+        catch(Exception ex)
+        {
+            if(!closed) Explain(ex is InvalidDataException or InvalidOperationException or FileNotFoundException or PlatformNotSupportedException
+                ? ex.Message:summary?"归纳未完成，仍可使用原文检索。":"无法处理项目，请检查文件与读写权限。",true);
+        }
+        finally
+        {
+            pulse.Stop();
+            meter=null;
+            timing=false;
+            summarizing=false;
+            job=null;
+            if(!closed)
+            {
+                if(WorkBar.IsIndeterminate)HideWork();
+                RefreshControls();
+            }
+        }
+        return false;
+    }
+    private void StopClick(object sender,RoutedEventArgs e)
+    {
+        job?.Cancel();
+        pulse.Stop();
+        StopWork.IsEnabled=false;
+        Bar("正在停止处理…","",null);
+    }
+    private async Task Build(CancellationToken ct, ProjectDocument[]? replacement=null)
+    {
+        bool strict=Strict.IsChecked==true;
+        if(replacement==null && !Changed)
+        {
+            if(library!=null && library.Strict!=strict)library=library with {Strict=strict};
+            return;
+        }
+        var docs=replacement??files.ToArray();
+        BusyStage("正在提取要点并建立本地索引…", docs.Length>0 ? $"共 {docs.Length} 份" : "");
+        var note=Notes.Text.Trim();
+        var fresh=await Task.Run(()=>ProjectLibrary.Create(docs,note,ct),ct);
+        ct.ThrowIfCancellationRequested();
+        library=fresh==null?null:fresh with {Strict=strict};
+        if(replacement!=null)
+        {
+            files.Clear();files.AddRange(docs);
+            RenderFiles();
+        }
+        Query.Text="";
+        Matches.Clear();
+        RefreshSummary();
+    }
+    private async Task ReplaceFiles(ProjectDocument[] replacement)
+    {
+        await Run(async ct=>{
+            await Build(ct,replacement);
+            problems=[];
+            SetTab(files.Count==0?NotesTab:OverviewTab);
+            Explain("文件列表已更新。应用后，新问题将使用更新后的资料。");
+        });
+    }
+    private async void ClearFiles(object sender,RoutedEventArgs e)
+    {
+        if(job!=null)return;
+        if(MessageBox.Show(this,"移除当前列表中的全部文件？补充说明和磁盘上的原文件会保留。","清空文件",MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)==MessageBoxResult.OK)
+            await ReplaceFiles([]);
+    }
+    private async void Import(object sender,RoutedEventArgs e)
+    {
+        var open=new OpenFileDialog{Multiselect=true,Filter=NotesFiles.Filter,Title="选择项目文件，可按住 Ctrl 或 Shift 多选"};
+        if(open.ShowDialog(this)==true)await AddAsync(open.FileNames);
+    }
+    private void DragFiles(object sender,DragEventArgs e)
+    {
+        if(!e.Data.GetDataPresent(DataFormats.FileDrop))return;
+        e.Effects=job==null?DragDropEffects.Copy:DragDropEffects.None;
+        e.Handled=true;
+    }
+    private async void DropFiles(object sender,DragEventArgs e)
+    {
+        if(e.Data.GetData(DataFormats.FileDrop) is not string[] paths)return;
+        e.Handled=true;
+        await AddAsync(paths);
+    }
+    internal async Task AddAsync(string[] paths,bool allowAuto=true)
+    {
+        if(paths.Length==0 || job!=null || closed)return;
+        int added=0;
+        if(!await Run(async ct=>{
+            var current=files.ToArray();var length=Notes.Text.Trim().Length;
+            HideWork();
+            var progress=meter=new ReadMeter();
+            Reading(new(0,paths.Length,Path.GetFileName(paths[0])));
+            pulse.Start();
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            ct.ThrowIfCancellationRequested();
+            var result=await Task.Run(()=>ProjectImport.Read(paths,current,length,progress,ct),ct);
+            meter=null;
+            ct.ThrowIfCancellationRequested();
+            added=result.Added;
+            if(added>0)
+            {
+                await Build(ct,result.Files);
+                SetTab(OverviewTab);
+            }
+            problems=result.Problems;
+            ImportComplete(added,paths.Length);
+        }))return;
+        if(allowAuto && added>0 && !config.Remote && LocalBrain.Installed && idle()) await AnalyzeAsync(added,paths.Length);
+    }
+    private async void AnalyzeClick(object sender,RoutedEventArgs e)
+    {
+        if(job!=null)return;
+        if(!await Run(BuildCurrent))return;
+        if(config.Remote && library!=null)
+        {
+            var amount=library.AnalysisEvidence(true).Sum(x=>x.Text.Length);
+            if(MessageBox.Show(this,$"将向 {new Uri(config.Endpoint).Host} 发送约 {amount:N0} 字原文片段生成概览，可能产生费用。可在「查找原文」中清空搜索词并查找，预览这些片段。继续吗？",
+                "使用外部接口归纳",MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+        }
+        await AnalyzeAsync();
+    }
+    private Task BuildCurrent(CancellationToken ct)=>Build(ct);
+    internal async Task AnalyzeAsync(int added=0,int selected=0)
+    {
+        if(library==null)return;
+        var original=library;
+        await Run(async ct=>{
+            var count=added>0?$"已导入 {added} 份"+(selected>added?$"，跳过 {selected-added} 份":""):"";
+            BusyStage(config.Remote?"正在通过外部接口归纳项目背景…":"正在本机归纳项目背景，可先应用资料。",count);
+            var digest=await original.AnalyzeAsync(brain,config,ct);
+            ct.ThrowIfCancellationRequested();
+            library=original with {Summary=digest};
+            RefreshSummary();
+            if(added>0) ImportComplete(added,selected);
+            else Explain("已归纳项目背景。请结合「查找原文」核对数字与本人职责。");
+        },true);
+    }
+    private async void SaveProject(object sender,RoutedEventArgs e)
+    {
+        if(job!=null)return;
+        var pick=new SaveFileDialog{Title="另存资料、说明与概览，仅当前 Windows 账户可打开",Filter=ProjectSnapshot.Filter,DefaultExt=".tingda",FileName="项目资料.tingda",AddExtension=true};
+        if(pick.ShowDialog(this)!=true)return;
+        await Run(async ct=>{
+            await Build(ct);
+            if(library==null)return;
+            BusyStage("正在保存项目…");
+            await Task.Run(()=>ProjectSnapshot.Save(library,pick.FileName,ct),ct);
+            if(!closed)Explain("已保存，可用当前 Windows 账户打开。没有保存密钥、会议转写或问答。");
+        });
+    }
+    internal async Task LoadProjectAsync(string path)
+    {
+        await Run(async ct=>{
+            BusyStage("正在打开项目并建立本地索引…");
+            var data=await Task.Run(()=>ProjectSnapshot.Load(path,ct),ct);
+            ct.ThrowIfCancellationRequested();
+            problems=[];
+            SetLibrary(data);
+            Explain("已打开项目。点击「应用资料」用于后续提问。");
+        });
+    }
+    private async void OpenProject(object sender,RoutedEventArgs e)
+    {
+        if(job!=null)return;
+        var pick=new OpenFileDialog{Title="打开听答项目",Filter=ProjectSnapshot.Filter};
+        if(pick.ShowDialog(this)!=true)return;
+        if((files.Count>0 || !string.IsNullOrWhiteSpace(Notes.Text)) &&
+            MessageBox.Show(this,"打开项目后会替换当前窗口内的草稿。取消此窗口可恢复已应用的资料。继续吗？","打开项目",MessageBoxButton.OKCancel,
+                MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+        await LoadProjectAsync(pick.FileName);
+    }
+    private async void Confirm(object sender,RoutedEventArgs e)
+    {
+        if(summarizing)
+        {
+            job?.Cancel();
+            Result=library==null?null:library with {Strict=Strict.IsChecked==true};
+            DialogResult=true;
+            return;
+        }
+        if(job!=null || !await Run(BuildCurrent) || closed)return;
+        Result=library;
+        DialogResult=true;
+    }
+}
+
+internal static class ReadDialog
+{
+    internal static void Open(Window owner,string title,string hint,IReadOnlyList<string> pages)
+    {
+        if(pages.Count==0)return;
+        var body=new DockPanel{Margin=new(20,16,20,15)};
+        var caption=new TextBlock{Text=title,Style=(Style)owner.FindResource("Title"),TextTrimming=TextTrimming.CharacterEllipsis,Margin=new(0,0,0,11)};
+        DockPanel.SetDock(caption,Dock.Top);body.Children.Add(caption);
+        var controls=new DockPanel{Margin=new(0,12,0,0)};
+        var close=new Button{Content="关闭",IsCancel=true,Padding=new(17,7,17,7)};
+        DockPanel.SetDock(close,Dock.Right);controls.Children.Add(close);
+        var prev=new Button{Content="上一段",Padding=new(10,6,10,6)};
+        var next=new Button{Content="下一段",Padding=new(10,6,10,6)};
+        var counter=new TextBlock{Style=(Style)owner.FindResource("Caption"),Margin=new(12,0,12,0)};
+        if(pages.Count>1){controls.Children.Add(prev);controls.Children.Add(counter);controls.Children.Add(next);}
+        controls.LastChildFill=false;
+        DockPanel.SetDock(controls,Dock.Bottom);body.Children.Add(controls);
+        var note=new TextBlock{Text=hint,Style=(Style)owner.FindResource("Caption"),Margin=new(0,10,0,0)};
+        DockPanel.SetDock(note,Dock.Bottom);body.Children.Add(note);
+        var excerpt=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,FontSize=15,Padding=new(12),VerticalContentAlignment=VerticalAlignment.Top,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        TextBlock.SetLineHeight(excerpt,25);
+        excerpt.SetResourceReference(Control.FontFamilyProperty,"ReadingFont");body.Children.Add(excerpt);
+        int page=0;
+        void Show(int position)
+        {
+            page=Math.Clamp(position,0,pages.Count-1);excerpt.Text=pages[page];excerpt.ScrollToHome();
+            prev.IsEnabled=page>0;next.IsEnabled=page+1<pages.Count;counter.Text=$"{page+1} / {pages.Count}";
+        }
+        prev.Click+=(_,_)=>Show(page-1);next.Click+=(_,_)=>Show(page+1);Show(0);
+        new Window{Title=title,Owner=owner,Style=(Style)owner.FindResource("FrameStyle"),WindowStartupLocation=WindowStartupLocation.CenterOwner,
+            Content=body,Width=Math.Min(635,SystemParameters.WorkArea.Width),Height=Math.Min(550,SystemParameters.WorkArea.Height),MinWidth=350,MinHeight=300,ShowInTaskbar=false}.ShowDialog();
+    }
+}
