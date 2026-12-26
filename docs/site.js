@@ -86,10 +86,10 @@
 
   const steps = Array.from(document.querySelectorAll(".step"));
   const descriptions = [
-    "导入第 2 份资料，读取到 17,850 行，总进度 54%",
+    "聊天列表中分别保存订单检索和农田遥感项目",
     "在压测记录中找到响应时间从 430 毫秒降到 92 毫秒的原文",
     "听答桌面窗口中的转写、回答和深色外观设置",
-    "本地模型名称、运行要求和文件校验结果"
+    "隐身模式下的置顶浮窗和分行回答示例"
   ];
   const preview = query("#preview");
   const shot = query("#shot");

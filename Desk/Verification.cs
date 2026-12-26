@@ -107,6 +107,8 @@ public partial class MainWindow
         void Save(string name, int width = 1054, int height = 705) => Picture(Root,width,height,Out(name+".png"));
         VerifyNotice(folder,log);
         if (Environment.GetEnvironmentVariable("ECHODESK_ABOUT_ONLY")=="1") { Close(); return; }
+        await VerifyChats(folder,log);
+        if(Environment.GetEnvironmentVariable("ECHODESK_CHATS_ONLY")=="1"){Close();return;}
         await ModelDownloadChecks.RunAsync(folder,log);
         if(Environment.GetEnvironmentVariable("ECHODESK_TEST_PUBLIC") is string portable)
         {
@@ -398,6 +400,7 @@ public partial class MainWindow
         ResetSession();
         Verify(history.Count == 0 && speech.Count == 0 && Output.Text == "", "erase");
         await VerifyProjectAnswers(sampleProject,folder,log);
+        await VerifyPrivateSpeech(folder,sampleProject,log);
         await VerifyLateReplies(folder,log);
         await MockEndpoint();
         log("PASS streaming mock, URL validation, queue, cancel, reset, screen renders");

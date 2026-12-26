@@ -14,8 +14,8 @@ public partial class MainWindow : Window
 {
     private Options options = new();
     private readonly LocalBrain brain = new();
-    private readonly List<Utterance> speech = [];
-    private readonly List<Turn> history = [];
+    private List<Utterance> speech => currentChat.Speech;
+    private List<Turn> history => currentChat.Turns;
     private readonly Queue<Turn> pending = [];
     private readonly CancellationTokenSource lifetime = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
@@ -30,13 +30,13 @@ public partial class MainWindow : Window
     private WindowState previousState;
     private AutoMode Policy => (AutoMode)Math.Max(0, AutoPicker.SelectedIndex);
     private static Visibility ShowWhen(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
-    private sealed class Turn(string text, string source, string context, Options config, bool demo)
+    private sealed class Turn(string text, string source, string context, Options config, bool demo, bool? wasDirect=null)
     {
         public readonly string Question = text, Source = source, Context = context;
         public DateTimeOffset Time { get; init; } = DateTimeOffset.Now;
         public readonly bool Demo = demo;
         public readonly bool Remote = config.Remote;
-        public readonly bool DirectOnly = config.Project?.Strict == true;
+        public readonly bool DirectOnly = wasDirect ?? (config.Project?.Strict == true);
         public readonly int Scope = config.Scope;
         public readonly Scene Topic = config.Scene;
         public Options? Config = config;
@@ -50,7 +50,7 @@ public partial class MainWindow : Window
             (Answer.Length >= 5 && (Answer.IndexOfAny(['。','！','？','\n','!','?'])>=0 ||
                 (firstWordAt!=0 && Stopwatch.GetElapsedTime(firstWordAt).TotalSeconds>=1.6)));
         public string Reference = "";
-        public CheckFigures? Figures;
+        public CheckFigures? Figures, Measurements;
         public bool MissingFigure, Direct;
         private int shown;
         private long firstWordAt;
@@ -70,6 +70,7 @@ public partial class MainWindow : Window
             }
             if (firstWordAt==0 && !string.IsNullOrWhiteSpace(draft)) firstWordAt=Stopwatch.GetTimestamp();
             if (Figures != null) draft = Figures.Display(draft, out MissingFigure);
+            else if(Measurements!=null) draft=Measurements.GuardMeasurements(draft,out MissingFigure);
             Answer = done ? draft.Trim() : draft;
             if (Readable || done && Error.Length==0 && State!="已停止" && Answer.Length>0) BeforeRevision=null;
         }
@@ -78,6 +79,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        chats.Add(currentChat);
+        InitPrivacy();
         RefreshLocalEntry();
         _ = Task.Run(ReadingFonts.List);
         PreviewMouseWheel += ScaleByWheel;
@@ -106,7 +109,7 @@ public partial class MainWindow : Window
     private void Notify(string? text = null)
     {
         NoticeText.Text = text ?? "";
-        Notice.Visibility = ShowWhen(!string.IsNullOrWhiteSpace(text));
+        Notice.Visibility = ShowWhen(!protectionLost && !string.IsNullOrWhiteSpace(text));
     }
     private void Dismiss(object sender, RoutedEventArgs e) => Notify();
     private void Post(Action callback)
@@ -119,6 +122,8 @@ public partial class MainWindow : Window
         lastSpoken=null;
         options = options with { Scene = (Scene)ScenePicker.SelectedIndex };
         UpdateOptions();
+        if(!swapping && options.Project!=null) PrimeOnly();
+        if(!swapping) TouchChat();
     }
     private void UpdateOptions()
     {
@@ -130,8 +135,10 @@ public partial class MainWindow : Window
             ? $"项目资料共 {p.Characters:N0} 字　·　{(p.Strict ? "仅依据资料" : "优先参考资料")}　Ctrl+B"
             : "批量导入项目文件、简历或论文　Ctrl+B";
         EngineTag();
-        Privacy.Text = options.Project?.Strict==true ? "本机摘取原文  ·  提问不发送到外部接口  ·  不保存录音" :
-            options.Remote ? "语音在本地转写  ·  问题及相关背景会发送至 " + new Uri(options.Endpoint).Host
+        UpdateChatBar();
+        Privacy.Text = AnswerOptions(false).Project?.Strict==true ? "本机摘取原文  ·  提问不发送到外部接口  ·  不保存录音" :
+            options.UsesApi ? "语音在本地转写  ·  问题及相关文字会发送至 " + new Uri(options.Endpoint).Host
+            : options.Remote ? "本聊天未授权外部接口  ·  资料和问答仅在本机处理"
             : "本地处理  ·  不保存录音  ·  回答仅供参考，请遵守会议规则";
         StarterHeading.Text = options.Scene switch
         {
@@ -140,7 +147,7 @@ public partial class MainWindow : Window
             Scene.General => "试一个常见问题",
             _ => "从一个面试问题开始"
         };
-        if (options.Project is { Files.Length:>0 }) StarterHeading.Text="围绕项目提问";
+        if (options.Project != null) StarterHeading.Text="围绕资料提问";
         RefreshStarterCaption();
         PromptNotesText.Text = notes ? "查看项目概览或修改背景资料" : options.Scene switch
         {
@@ -149,9 +156,7 @@ public partial class MainWindow : Window
             _ => "补充项目资料或讨论背景"
         };
         Examples.Children.Clear();
-        var samples=options.Project is { Files.Length:>0 } ?
-            options.Scene==Scene.Defence ? new[] {"这项研究主要解决了什么问题？", "你采用了什么方法，为什么？","研究的主要结论和局限是什么？"}
-                : new[] {"请简要介绍一下这个项目。","你在项目中主要负责哪一部分？","项目效果如何，有哪些数据支持？"} : Questions.Samples(options.Scene);
+        var samples=options.Project?.Topics.Samples(options.Scene)??Questions.Samples(options.Scene);
         foreach (var question in samples)
         {
             var row = new DockPanel();
@@ -197,8 +202,8 @@ public partial class MainWindow : Window
             { State: "未找到依据" } => "资料检索",
             { State: var state } when state.StartsWith("填空稿") => "待补充",
             { Direct: true } or { DirectOnly: true } => "依据原文",
-            null when options.Project?.Strict == true => "依据原文",
-            _ => (current?.Remote ?? options.Remote) ? "外部接口" : "本地模型"
+            null when AnswerOptions(false).Project?.Strict == true => "依据原文",
+            _ => (current?.Remote ?? options.UsesApi) ? "外部接口" : "本地模型"
         };
         if (EngineLabel.Text == label) return;
         bool remote = label == "外部接口", local = label == "本地模型";
@@ -214,12 +219,18 @@ public partial class MainWindow : Window
         lastSpoken=null;
         RefreshStarterCaption();
         if (Policy == AutoMode.Manual) DropPending();
+        if(!swapping) TouchChat();
     }
     private void RefreshStarterCaption()
     {
-        StarterCaption.Text = options.Project is {Files.Length:>0} project && (project.Strict || options.Remote || LocalBrain.Installed)
-            ? $"已导入 {project.Files.Length} 份文件。{(project.Strict?"只依据原文回答。":"回答会优先参考相关原文。")}点击「核对资料」查看出处。"
-            : !options.Remote && options.Project?.Strict!=true && !LocalBrain.Installed
+        var selected=AnswerOptions(false);
+        StarterCaption.Text = selected.Project is {} project
+            ? (project.Summary.Length>0 && !project.Strict ? Questions.Limit(project.Summary.ReplaceLineEndings("  "),104) :
+              project.Topics.Words.Length>0 ? "关键词　"+string.Join("、",project.Topics.Words.Take(5)) :
+              (project.Files.Length>0?$"已导入 {project.Files.Length} 份文件。":"已添加补充说明。"))+
+              (project.Strict?"\n只在本机查找原文。点击「核对资料」查看出处。":
+               selected.UsesApi?"\n本聊天允许向所选接口发送问题和相关片段。":"\n只在本机检索当前聊天的资料，回答可核对出处。")
+            : !selected.Remote && !LocalBrain.Installed
             ? "点上方「获取模型」安装本地回答模型，或在「设置」中接入外部接口。仅转写和查找原文可直接使用。"
             : Policy switch
         {
@@ -267,8 +278,8 @@ public partial class MainWindow : Window
         run.WaitingChanged += value => Dispatch(() => SetWaiting(value));
         run.Final += (text,gapMs) => Dispatch(() => AcceptText(text,demo,gapMs));
         AudioControls();
-        if (LocalBrain.Installed && (demo || (Policy!=AutoMode.Manual && !options.Remote && options.Project?.Strict!=true)))
-            _ = WarmAsync(demo ? new Options(Scene.Technical) : options);
+        if (LocalBrain.Installed && (demo || (Policy!=AutoMode.Manual && !options.UsesApi && options.Project?.Strict!=true)))
+            _ = WarmAsync(AnswerOptions(demo));
         try { await run.RunAsync(); }
         catch (Exception ex)
         {
@@ -283,6 +294,7 @@ public partial class MainWindow : Window
             if (session == run && !closing)
             {
                 session = null;
+                ResumeLocalAnalysis();
                 lastSpoken=null;
                 stopping = running = waitingForSpeech = false;
                 DraftText.ClearValue(TextBlock.TextProperty);
@@ -316,7 +328,7 @@ public partial class MainWindow : Window
     {
         // Preserve the topic and show new words at the same time even when
         // three wrapped lines cannot fit the complete question.
-        MiniLive.ToolTip=full;
+        MiniLive.ToolTip=stealth ? null : full;
         int limit=(int)Math.Clamp(MiniLive.ActualWidth/Math.Max(MiniLive.FontSize,1)*2.55,46,140)-label.Length;
         int head=limit/3;
         MiniLive.Text=label+(full.Length<=limit ? full :
@@ -325,6 +337,8 @@ public partial class MainWindow : Window
     private void AudioControls()
     {
         bool busy = session != null, demo = session?.Demo == true;
+        if(protectionLost && !busy) PrivateStart.Visibility=Visibility.Collapsed;
+        UpdateChatBar();
         SourceMode.IsEnabled = DevicePicker.IsEnabled = AppPicker.IsEnabled = Refresh.IsEnabled = ExampleAudio.IsEnabled = !busy && !loadingSources;
         Start.IsEnabled = MiniStart.IsEnabled = !stopping && (busy || SourceReady);
         SetBack(Start,busy ? "StopFill" : "CTA");
@@ -339,8 +353,8 @@ public partial class MainWindow : Window
         LiveLabel.Text = !busy ? "未收听" : stopping ? "收尾中" : !running ? "加载中" : demo ? "试用中" : "收听中";
         LabelInk(LiveLabel,busy ? "Sea" : "Muted");
         MiniLive.Text = !busy ? SourceLabel : LiveLabel.Text + " · " + (demo ? "内置音频" : SourceLabel);
-        MiniLive.ToolTip = MiniLive.Text;
-        MiniStart.ToolTip = "Ctrl+R  ·  " + SourceLabel;
+        MiniLive.ToolTip = stealth ? null : MiniLive.Text;
+        MiniStart.ToolTip = stealth ? null : "Ctrl+R  ·  " + SourceLabel;
         if (busy && DraftBox.Visibility==Visibility.Visible) SetWaiting(waitingForSpeech);
         if (!running) { Time.Text = "00:00"; SetLevel(0); }
         Intro.Visibility = ShowWhen(speech.Count == 0 && DraftBox.Visibility != Visibility.Visible);
@@ -395,6 +409,11 @@ public partial class MainWindow : Window
             Feed.Children.RemoveAt(Feed.Children.Count-1);
         }
         else speech.Add(u);
+        TouchChat();
+        DrawTranscript(u,revised);
+    }
+    private void DrawTranscript(Utterance u,bool revised)
+    {
         ShowMiniLine(u.Text);
         var stack = new StackPanel();
         string tag = (u.Demo ? "试用  ·  " : "") + u.When.ToString("HH:mm:ss") + (u.IsQuestion ? "    提问" : "") + (revised ? "  ·  已合并补充" : "");

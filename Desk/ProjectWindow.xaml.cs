@@ -12,6 +12,7 @@ public partial class ProjectWindow : Window
 {
     private readonly LocalBrain brain;
     private readonly Options config;
+    private readonly string apiHost;
     private readonly Func<bool> idle;
     private readonly List<ProjectDocument> files=[];
     private CancellationTokenSource? job;
@@ -20,11 +21,18 @@ public partial class ProjectWindow : Window
     private string[] problems=[];
     internal ProjectLibrary? Result {get; private set;}
     internal ProjectLibrary? Preview => library;
+    private bool HasText => files.Count>0 || !string.IsNullOrWhiteSpace(Notes.Text);
+    internal bool AllowApi => config.Remote && HasText && Strict.IsChecked!=true && ShareApi.IsChecked==true;
+    // A canceled or failed request may still be billable. Applying unchanged
+    // material must never repeat a one-off request in the background.
+    internal bool SkipAutomaticAnalysis {get; private set;}
     private static Visibility When(bool value)=>value?Visibility.Visible:Visibility.Collapsed;
 
     internal ProjectWindow(Options current,LocalBrain local,Func<bool> canAutoAnalyze)
     {
         config=current;
+        apiHost=Uri.TryCreate(current.Endpoint,UriKind.Absolute,out var endpoint) && endpoint.Host.Length>0
+            ? endpoint.Authority : "配置的外部接口";
         brain=local;
         idle=canAutoAnalyze;
         InitializeComponent();
@@ -34,29 +42,47 @@ public partial class ProjectWindow : Window
             Placeholder.Text="例如\n论文题目　……\n研究问题　……\n技术路线和选择依据　……\n对照实验、主要结论和局限　……";
         pulse.Tick+=AdvanceWork;
         Closed+=(_,_)=>{closed=true;pulse.Stop();pulse.Tick-=AdvanceWork;job?.Cancel();};
-        SetLibrary(current.Project);
+        ProjectRoot.SizeChanged+=(_,e)=>TopicScroll.MaxHeight=e.NewSize.Height<540?32:64;
+        SetLibrary(current.Project,current.AllowProjectApi);
         Strict.Checked+=(_,_)=>UpdatePrivacy();
         Strict.Unchecked+=(_,_)=>UpdatePrivacy();
+        ShareApi.Checked+=(_,_)=>UpdatePrivacy();
+        ShareApi.Unchecked+=(_,_)=>UpdatePrivacy();
         UpdatePrivacy();
         Explain();
     }
     private void UpdatePrivacy()
     {
-        PrivacyNote.Text=Strict.IsChecked==true?"本机摘取原文或计算时延差值，提问不发给模型。":config.Remote
-            ? "提问和相关文字会发至 "+new Uri(config.Endpoint).Host+"。"
-            : "优先参考原文，模型可补充通用知识。";
-        PrivacyNote.SetResourceReference(TextBlock.ForegroundProperty,config.Remote && Strict.IsChecked!=true?"AlertInk":"Muted");
+        bool strict=Strict.IsChecked==true, canUse=HasText && !strict;
+        ShareApi.Visibility=When(config.Remote);
+        ShareApi.IsEnabled=config.Remote && canUse && job==null;
+        if(!canUse || !config.Remote) ShareApi.IsChecked=false;
+        Analyze.IsEnabled=canUse && job==null;
+        SummaryNote.Text=strict?"仅在本机查找原文。关闭「仅依据资料回答」后可使用模型归纳。"
+            :config.Remote?"单次归纳需另行确认。可在「查找原文」中清空搜索词，预览将发送的片段。"
+            :"概览仅供核对。提问时会重新查找原文。";
+        Analyze.ToolTip=SummaryNote.Text;
+        if(strict) PrivacyNote.Text="在本机摘取原文或计算时延差值，不调用模型。";
+        else if(!config.Remote) PrivacyNote.Text="优先参考原文，模型可补充通用知识。";
+        else if(!HasText) PrivacyNote.Text=$"未应用资料时，提问会发至 {apiHost}。添加资料后可单独授权。";
+        else
+        {
+            string local=LocalBrain.Installed?"当前由本地模型回答。":"当前在本机摘取原文。";
+            PrivacyNote.Text=(AllowApi?"":local+"勾选后，")+
+                $"自动归纳会把原文片段发至 {apiHost}，提问时会发送问题和相关片段，可能收费。";
+        }
+        PrivacyNote.SetResourceReference(TextBlock.ForegroundProperty,config.Remote && !strict && (AllowApi || !HasText)?"AlertInk":"Muted");
     }
     private void Explain(string? details=null,bool warning=false)
     {
         HideWork();
-        ProgressText.Text=details??"资料留在本次会话中。另存的项目可用当前 Windows 账户重新打开。";
+        ProgressText.Text=details??"查找原文始终在本机完成。另存的项目可用当前 Windows 账户重新打开。";
         ProgressText.SetResourceReference(TextBlock.ForegroundProperty,warning?"AlertInk":"Muted");
     }
     private bool Changed => library==null ? files.Count!=0 || !string.IsNullOrWhiteSpace(Notes.Text)
         : library.Notes!=Notes.Text.Trim() || !library.Files.SequenceEqual(files);
 
-    private void SetLibrary(ProjectLibrary? data)
+    private void SetLibrary(ProjectLibrary? data,bool allowApi=false)
     {
         loading=true;
         library=data;
@@ -64,6 +90,8 @@ public partial class ProjectWindow : Window
         if(data!=null) files.AddRange(data.Files);
         Notes.Text=data?.Notes??"";
         Strict.IsChecked=data?.Strict==true;
+        ShareApi.IsChecked=config.Remote && allowApi && data is {Strict:false};
+        SkipAutomaticAnalysis=false;
         Query.Text="";
         loading=false;
         RenderFiles();
@@ -81,7 +109,8 @@ public partial class ProjectWindow : Window
         ManualPane.Visibility=When(tab==NotesTab);
         OverviewPane.Visibility=When(tab==OverviewTab);
         SourcePane.Visibility=When(tab==SourceTab);
-        if(tab==SourceTab && library!=null) ShowSearch();
+        TopicStrip.Visibility=When(tab!=NotesTab && TopicButtons.Children.Count>0);
+        if(tab==SourceTab) ShowSearch();
     }
     private async void SwitchTab(object sender,RoutedEventArgs e)
     {
@@ -89,7 +118,7 @@ public partial class ProjectWindow : Window
         if(tab!=NotesTab && Changed)
         {
             if(job!=null)return;
-            if(!await Run(async ct=>{await Build(ct);RefreshSummary();Explain();}))return;
+            if(!await Run(async ct=>{await Build(ct);Explain();}))return;
         }
         SetTab(tab);
     }
@@ -102,29 +131,46 @@ public partial class ProjectWindow : Window
             :"导入项目文件或粘贴补充说明，听答会从资料中提取项目目标、技术方案、个人职责、结果和局限。\n\n提问时按相关性检索原文，生成回答后可点击「核对资料」查看对应片段。";
         Overview.ScrollToHome();
         Analyze.Content=config.Remote?"用 API 归纳":hasSummary?"重新归纳":"本地归纳";
-        SummaryNote.Text=config.Remote
-            ?"点击「用 API 归纳」会发送选取的原文片段，最多 7,400 字。可在「查找原文」中预览。"
-            :"概览只用于快速了解项目。回答会重新查找原文，可在「核对资料」中查看出处。";
+        ShowTopics();
         QueryHint.Visibility=When(Query.Text.Length==0);
         RefreshControls();
+    }
+    private void ShowTopics()
+    {
+        TopicButtons.Children.Clear();
+        foreach(string word in library?.Topics.Words ?? [])
+        {
+            var button=new Button{Style=(Style)FindResource("TopicButton"),Content=word,ToolTip="在本机查找原文　"+word};
+            System.Windows.Automation.AutomationProperties.SetName(button,"查找原文 "+word);
+            button.Click+=(_,_)=>{
+                if(closed || Changed || job!=null && !summarizing)return;
+                Query.Text=word;
+                SetTab(SourceTab);
+            };
+            TopicButtons.Children.Add(button);
+        }
+        bool any=TopicButtons.Children.Count!=0;
+        SummaryHint.Visibility=When(!any);
+        TopicStrip.Visibility=When(any && ManualPane.Visibility!=Visibility.Visible);
+        TopicScroll.ScrollToHome();
     }
     private void RefreshControls()
     {
         bool busy=job!=null;
-        bool canEdit=!busy||summarizing;
-        bool hasText=files.Count>0 || !string.IsNullOrWhiteSpace(Notes.Text);
-        ApplyProject.IsEnabled=canEdit;
+        bool canBrowse=!busy||summarizing;
+        bool hasText=HasText;
+        ApplyProject.IsEnabled=!busy || summarizing && !config.Remote;
         ProjectActions.IsEnabled=!busy;
         SaveProjectButton.IsEnabled=hasText;
         AddFiles.IsEnabled=RemoveAll.IsEnabled=FilesList.IsEnabled=Notes.IsEnabled=!busy;
         Strict.IsEnabled=!busy && hasText;
-        Strict.Opacity=hasText?1:.6;
         if(!hasText)Strict.IsChecked=false;
-        Analyze.IsEnabled=!busy && hasText;
+        UpdatePrivacy();
         StopWork.Visibility=When(busy);
         StopWork.IsEnabled=job?.IsCancellationRequested!=true;
-        Find.IsEnabled=hasText && canEdit;
-        OverviewTab.IsEnabled=SourceTab.IsEnabled=NotesTab.IsEnabled=canEdit;
+        Find.IsEnabled=hasText && canBrowse;
+        TopicStrip.IsEnabled=canBrowse;
+        OverviewTab.IsEnabled=SourceTab.IsEnabled=NotesTab.IsEnabled=canBrowse;
         Issues.Visibility=When(problems.Length!=0 && !busy);
         Issues.Content=$"查看跳过的 {problems.Length} 项";
         Total.Text=hasText?$"{files.Sum(d=>d.Length)+Notes.Text.Trim().Length:N0} 字":"本次使用";
@@ -185,6 +231,7 @@ public partial class ProjectWindow : Window
     private void NotesChanged(object sender,TextChangedEventArgs e)
     {
         if(loading || Count==null || ApplyProject==null)return;
+        ShareApi.IsChecked=false;
         RefreshControls();
         Explain("补充说明与文件一起检索。点击「项目概览」可刷新提取结果。");
     }
@@ -198,8 +245,8 @@ public partial class ProjectWindow : Window
     private void ShowSearch()
     {
         var q=Query.Text.Trim();
-        var hits=library==null?[]:q.Length==0?library.AnalysisEvidence(config.Remote):library.Select(q,"",config.Remote);
-        MatchLabel.Text=q.Length==0?$"归纳使用的原文片段 · {hits.Length} 处":$"本地检索 · 匹配 {hits.Length} 处，未调用模型";
+        var hits=library==null?[]:q.Length==0?library.AnalysisEvidence(config.Remote && Strict.IsChecked!=true):library.Select(q,"",false);
+        MatchLabel.Text=q.Length==0?$"原文片段预览 · {hits.Length} 处":$"本地检索 · 匹配 {hits.Length} 处，未调用模型";
         Matches.Text=hits.Length>0?ProjectLibrary.Sources(hits):library==null?"先导入项目文件或填写补充说明。":"未找到相关原文。试试文件名、项目名称或更具体的术语。";
         Matches.ScrollToHome();
     }
@@ -259,9 +306,13 @@ public partial class ProjectWindow : Window
         var note=Notes.Text.Trim();
         var fresh=await Task.Run(()=>ProjectLibrary.Create(docs,note,ct),ct);
         ct.ThrowIfCancellationRequested();
+        SkipAutomaticAnalysis=false;
         library=fresh==null?null:fresh with {Strict=strict};
         if(replacement!=null)
         {
+            // Revoke only on a committed change. Failed, skipped and canceled
+            // imports leave both the previous documents and permission intact.
+            ShareApi.IsChecked=false;
             files.Clear();files.AddRange(docs);
             RenderFiles();
         }
@@ -325,29 +376,33 @@ public partial class ProjectWindow : Window
             problems=result.Problems;
             ImportComplete(added,paths.Length);
         }))return;
-        if(allowAuto && added>0 && !config.Remote && LocalBrain.Installed && idle()) await AnalyzeAsync(added,paths.Length);
+        if(allowAuto && added>0 && !config.Remote && Strict.IsChecked!=true && LocalBrain.Installed && idle())
+            await AnalyzeAsync(added,paths.Length);
     }
     private async void AnalyzeClick(object sender,RoutedEventArgs e)
     {
-        if(job!=null)return;
-        if(!await Run(BuildCurrent))return;
-        if(config.Remote && library!=null)
-        {
-            var amount=library.AnalysisEvidence(true).Sum(x=>x.Text.Length);
-            if(MessageBox.Show(this,$"将向 {new Uri(config.Endpoint).Host} 发送约 {amount:N0} 字原文片段生成概览，可能产生费用。可在「查找原文」中清空搜索词并查找，预览这些片段。继续吗？",
-                "使用外部接口归纳",MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
-        }
-        await AnalyzeAsync();
+        if(job!=null || Strict.IsChecked==true || !await Run(BuildCurrent) || library is not {Strict:false} original)return;
+        if(!config.Remote){await AnalyzeAsync();return;}
+        var amount=original.AnalysisEvidence(true).Sum(x=>x.Text.Length);
+        string message=$"本次归纳会向 {apiHost} 发送约 {amount:N0} 字原文片段，可能产生费用。\n\n"+
+            "仅确认这一次，不会更改后续提问的授权。可先取消，在「查找原文」中清空搜索词并查找，预览这些片段。\n\n是否继续？";
+        if(MessageBox.Show(this,message,"用 API 归纳本次资料",MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+        if(closed || Changed || Strict.IsChecked==true || !ReferenceEquals(original,library))return;
+        await Summarize(original,config with {Project=original,AllowProjectApi=true});
     }
     private Task BuildCurrent(CancellationToken ct)=>Build(ct);
-    internal async Task AnalyzeAsync(int added=0,int selected=0)
+    internal Task AnalyzeAsync(int added=0,int selected=0)
     {
-        if(library==null)return;
-        var original=library;
-        await Run(async ct=>{
+        if(config.Remote || Strict.IsChecked==true || library is not {Strict:false} original || Changed)return Task.CompletedTask;
+        return Summarize(original,config with {Project=original,AllowProjectApi=false},added,selected);
+    }
+    private Task Summarize(ProjectLibrary original,Options request,int added=0,int selected=0)
+    {
+        return Run(async ct=>{
             var count=added>0?$"已导入 {added} 份"+(selected>added?$"，跳过 {selected-added} 份":""):"";
-            BusyStage(config.Remote?"正在通过外部接口归纳项目背景…":"正在本机归纳项目背景，可先应用资料。",count);
-            var digest=await original.AnalyzeAsync(brain,config,ct);
+            BusyStage(request.Remote?$"正在通过 {apiHost} 归纳项目背景…":"正在本机归纳项目背景，可先应用资料。",count);
+            if(request.Remote) SkipAutomaticAnalysis=true;
+            var digest=await original.AnalyzeAsync(brain,request,ct);
             ct.ThrowIfCancellationRequested();
             library=original with {Summary=digest};
             RefreshSummary();
@@ -393,6 +448,7 @@ public partial class ProjectWindow : Window
     {
         if(summarizing)
         {
+            if(config.Remote)return;
             job?.Cancel();
             Result=library==null?null:library with {Strict=Strict.IsChecked==true};
             DialogResult=true;

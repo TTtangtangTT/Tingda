@@ -49,7 +49,7 @@ internal static class ModelCatalog
 
     internal static string Mode(Options active) => active.Project?.Strict == true
         ? "当前仅依据资料回答。听答在本机转写并摘取原文，提问不发给回答模型。"
-        : active.Remote
+        : active.UsesApi
             ? "当前使用外部接口回答。语音在本机转写，问题及相关文字会发给所选服务。"
             : "当前使用本地模型。语音转写和回答均在本机完成，无需 API 密钥。";
 

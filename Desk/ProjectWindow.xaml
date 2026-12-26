@@ -5,6 +5,15 @@
   <Style TargetType="Button" x:Key="TabButton" BasedOn="{StaticResource Flat}">
    <Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="8,6"/>
   </Style>
+  <Style TargetType="Button" x:Key="TopicButton" BasedOn="{StaticResource Flat}">
+   <Setter Property="Background" Value="{DynamicResource Wash}"/>
+   <Setter Property="Foreground" Value="{DynamicResource Sea}"/>
+   <Setter Property="FontSize" Value="12.5"/><Setter Property="Padding" Value="9,3"/>
+   <Setter Property="Margin" Value="0,2,6,2"/><Setter Property="MaxWidth" Value="190"/>
+   <Setter Property="ContentTemplate"><Setter.Value>
+    <DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/></DataTemplate>
+   </Setter.Value></Setter>
+  </Style>
   <Style x:Key="ReadProject" TargetType="TextBox" BasedOn="{StaticResource ReadOnly}">
    <Setter Property="FontFamily" Value="{DynamicResource ReadingFont}"/>
    <Setter Property="FontSize" Value="15"/>
@@ -24,6 +33,7 @@
      <ControlTemplate.Triggers>
       <Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Background" Value="{DynamicResource CTA}"/><Setter TargetName="Check" Property="BorderBrush" Value="Transparent"/><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></Trigger>
       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Check" Property="BorderBrush" Value="{DynamicResource AccentStroke}"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate>
    </Setter.Value></Setter>
@@ -81,7 +91,7 @@
    </Border>
    <Border Grid.Column="2" Style="{StaticResource Panel}">
     <Grid>
-     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Edge}" Padding="12,10">
       <UniformGrid Rows="1" Background="{DynamicResource Surface}">
        <Button x:Name="OverviewTab" Style="{StaticResource TabButton}" Content="项目概览" Click="SwitchTab"/>
@@ -96,10 +106,16 @@
        <TextBlock x:Name="SummaryTitle" Text="项目要点" FontSize="16" FontWeight="DemiBold" VerticalAlignment="Center"/>
       </DockPanel>
       <TextBox Grid.Row="1" x:Name="Overview" Style="{StaticResource ReadProject}" Margin="0,11,0,9" AutomationProperties.Name="项目要点"/>
-      <Border Grid.Row="2" Background="{DynamicResource Wash}" CornerRadius="8" Padding="12,9">
+      <Border x:Name="SummaryHint" Grid.Row="2" Background="{DynamicResource Wash}" CornerRadius="8" Padding="12,9">
        <TextBlock Style="{StaticResource Caption}" x:Name="SummaryNote" FontSize="12.5" Foreground="{DynamicResource Sea}" Text="提问时重新检索原文，概览仅供核对。"/>
       </Border>
      </Grid>
+     <DockPanel x:Name="TopicStrip" Grid.Row="2" Margin="16,0,12,10" Visibility="Collapsed">
+      <TextBlock Text="查原文" Style="{StaticResource Caption}" FontSize="12.5" VerticalAlignment="Top" Margin="0,5,10,0"/>
+      <ScrollViewer x:Name="TopicScroll" MaxHeight="64" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <WrapPanel x:Name="TopicButtons" AutomationProperties.Name="点击关键词在本机查找原文"/>
+      </ScrollViewer>
+     </DockPanel>
      <Grid x:Name="SourcePane" Grid.Row="1" Margin="15,15,15,12" Visibility="Collapsed">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <DockPanel>
@@ -180,8 +196,12 @@
      <Button x:Name="ApplyProject" Style="{StaticResource Primary}" Content="应用资料" Click="Confirm" Padding="20,10"/>
     </StackPanel>
     <StackPanel VerticalAlignment="Center">
-     <CheckBox x:Name="Strict" Content="仅依据资料回答" ToolTip="勾选后直接摘取相关原文，不调用回答模型。未找到匹配内容时本机提示。"/>
-     <TextBlock x:Name="PrivacyNote" Style="{StaticResource Caption}" FontSize="12.5" Margin="0,3,0,0" Text="未勾选时，可结合通用知识。"/>
+     <WrapPanel>
+      <CheckBox x:Name="Strict" Content="仅依据资料回答" ToolTip="勾选后在本机摘取相关原文，不调用模型，也不发送资料。"/>
+      <CheckBox x:Name="ShareApi" Visibility="Collapsed" Content="允许 API 使用当前资料" Margin="18,0,0,0"
+          ToolTip="仅对本次聊天中的当前资料生效。修改资料后需重新授权。"/>
+     </WrapPanel>
+     <TextBlock x:Name="PrivacyNote" Style="{StaticResource Caption}" FontSize="12.5" LineHeight="19" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
     </StackPanel>
    </DockPanel>
   </Border>

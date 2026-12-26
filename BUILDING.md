@@ -1,4 +1,4 @@
-# 听答 v1.1.4 构建与测试
+# 听答 v1.2.0 构建与测试
 
 只改 C# 或 XAML 时，准备好编译依赖就能生成程序并跑五组测试。需要实际转写、在本机生成回答或验证完整应用时，再准备运行文件。
 
@@ -40,7 +40,7 @@
 
 ## 3. 配合 Windows 运行包构建
 
-下载[听答 Windows x64 运行包](https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip)，解压到可写目录。链接指向最新版，复现旧版时请选与源码版本一致的运行包。把下面的 `$app` 改为直接包含 `听答 1.1.exe`、`speech/`、`brain/` 和 `licenses/` 的目录。
+下载[听答 Windows x64 运行包](https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip)，解压到可写目录。链接指向最新版，复现旧版时请选与源码版本一致的运行包。把下面的 `$app` 改为直接包含 `听答 1.2.exe`、`speech/`、`brain/` 和 `licenses/` 的目录。
 
 ```powershell
 $app = 'D:\听答'
@@ -51,7 +51,7 @@ $app = 'D:\听答'
 
 GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB 的 Qwen 回答模型需单独准备**。仅转写和使用外部接口回答时可跳过。
 
-要在本机回答或执行完整验证，请打开 **`$app` 里的「听答 1.1.exe」**，点击「获取模型」→「下载回答模型」。已有文件可点「选取已有文件」。听答先校验，再把文件放入当前程序旁的 `brain/`。若在构建前完成安装，上述构建会一并复制模型。若已安装在 `build/app`，可把 `$app` 改为该目录的绝对路径用于下一节的验证。
+要在本机回答或执行完整验证，请打开 **`$app` 里的「听答 1.2.exe」**，点击「获取模型」→「下载回答模型」。已有文件可点「选取已有文件」。听答先校验，再把文件放入当前程序旁的 `brain/`。若在构建前完成安装，上述构建会一并复制模型。若已安装在 `build/app`，可把 `$app` 改为该目录的绝对路径用于下一节的验证。
 
 ## 4. 完整离线验证
 
@@ -62,6 +62,10 @@ GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB �
 ```
 
 `-Verify` 在 `build/check/` 生成独立验证版，不能与 `-AppOnly` 同用。验证使用内置合成语音、虚构资料和本机回环模拟接口，检查模型文件、窗口布局、转写、回答和取消等流程。可追加 `-Guide 'D:\听答快速上手.pdf'` 检查配套中文说明的导入。日志和截图在 `build/checks/<时间戳>/`，成功时 `verification.txt` 末尾为 `PASS integration`。
+
+隐身模式测试使用未显示的自有窗口，验证捕获排除标志的设置、回读、失效遮挡、退出恢复和内置音频流程，不录制桌面。若操作系统不支持该功能，日志会标明跳过对应的系统检查。特定会议软件的共享画面需在该软件中另行核对。
+
+聊天和接口测试使用隔离目录、虚构项目和本机回环服务，覆盖保存与重新打开、资料隔离、后台归纳、授权撤销以及流式和非流式响应。测试程序不会读取实际的聊天目录或真实 API 密钥。
 
 ### 按需运行专项测试
 
@@ -106,6 +110,6 @@ cmake --build .\build\native --config Release --target EchoBrain --parallel 6
 
 ### 文件校验与版本
 
-- `Desk/LocalBrain.cs` 在加载前校验 `brain/Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。v1.1.4 的文件为 2,497,281,120 字节，SHA-256 为 `3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597`。其他量化版本仅改名无法通过校验。
+- `Desk/LocalBrain.cs` 在加载前校验 `brain/Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。v1.2.0 的文件为 2,497,281,120 字节，SHA-256 为 `3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597`。其他量化版本仅改名无法通过校验。
 - `Desk/Transcriber.cs` 固定语音模型、词表和原生语音库的校验值。组件来源和许可见运行目录的 `speech/NOTICE.txt`、`brain/SOURCES.txt` 和 `licenses/`。
 - `Desk/ModelCatalog.cs` 按发布版 `EchoBrain.dll` 的大小和 SHA-256 检查文件。自编译的 DLL 可能与原版不同，此时「校验文件」或完整验证会报差异。需要复现发布版时，请使用原版 DLL。

@@ -70,7 +70,8 @@ public partial class MainWindow
 
     private Turn ReviseAnswer(Turn previous, Utterance revised)
     {
-        var cfg=previous.Demo ? new Options(Scene.Technical) : options;
+        var cfg=AnswerOptions(previous.Demo);
+        PrioritizeQuestion();
         var replacement=new Turn(revised.Text,previous.Source,revised.Context,cfg,previous.Demo) {
             Revised=true, Time=previous.Time
         };

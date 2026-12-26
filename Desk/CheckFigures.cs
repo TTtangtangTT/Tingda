@@ -20,6 +20,27 @@ internal sealed partial class CheckFigures
         value.Normalize(NormalizationForm.FormKC).Replace(",", "").Replace(" ", "").Replace("\t", "").ToLowerInvariant();
     internal CheckFigures(string excerpt) => supplied = Numeric().Matches(excerpt).Select(m => Canonical(m.Value)).ToHashSet();
 
+    // For an open technical question, keep standards, codes and complexity
+    // expressions. Only intervene on a claimed measurement with no support.
+    private static readonly Regex Reported = new(
+        @"实测|实际测试|测试(?:中|后|发现|表明|结果|显示)|压测|实验(?:中|结果|表明|显示)|上线后|投产后|我们(?:曾|的项目|团队)|我(?:曾经|之前|在项目中)|(?:we |our )(?:measured|tested|achieved|experiment|benchmark)|in production",
+        RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
+    private static readonly Regex Clause = new(@"[^。！？；\n\r]+[。！？；]?",RegexOptions.CultureInvariant);
+    internal string GuardMeasurements(string text,out bool missing)
+    {
+        bool masked=false;
+        string output=Clause.Replace(text,m=>
+        {
+            if(!Reported.IsMatch(m.Value)) return m.Value;
+            Display(m.Value,out bool unsupported);
+            if(!unsupported) return m.Value;
+            masked=true;
+            return "具体效果需要用实测数据核对。";
+        });
+        missing=masked;
+        return output;
+    }
+
     internal string Display(string text, out bool missing)
     {
         bool flagged = false;

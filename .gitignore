@@ -25,6 +25,7 @@
 *.onnx
 assets/speech/tokens.txt
 *.tingda
+*.tdchat
 *.wav
 !Desk/Example.wav
 !docs/assets/question.wav

@@ -10,6 +10,10 @@ internal sealed record SourceAnswer(string Text, string Calculation)
     private static readonly Regex Split = new(@"(?<=[。！？；!?;])|(?<=\.)\s+|[\r\n]+",RegexOptions.CultureInvariant);
     private static readonly Regex MyRole=new("本人|我(主要|具体|独立|亲自|还|也|直接)?(负责|设计|主导|承担|完成|参与|开发|实现|担任)|职责[:：]|个人贡献|my role|i (was|led|built|implemented|designed|managed)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     private static readonly Regex AskRole=new(@"你.{0,10}(负责|承担|扮演|角色|担任|独立|贡献|具体.{0,3}工作)|个人职责|个人贡献|your role|your responsibility",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    private static readonly Regex AskMethod=new(@"方法|方案|技术路线|如何实现|怎么实现|采用什么|选择哪|how did you implement|approach|method",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    private static readonly Regex Method=new(@"采用|使用|运用|选择|选用|引入|借助|基于|利用|设计了|构建了|技术路线|实现了|算法|模型训练|建模|通过|method|approach|using |used |we use|implemented",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    private static readonly Regex AskTest=new(@"验证|评估|评测|检验|可靠性|evaluate|validat|test the",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    private static readonly Regex Evaluated=new(@"验证|评估|评测|对照|消融|基准|检验|实验|测试|validat|baseline|evaluat|test set|ablation",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     private static readonly Regex Timing=new(@"响应(速度|时间|时长)|时延|延迟|延时|耗时|等待时间|latency|response time|p[59][059]|p99",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     private static readonly Regex Target=new(@"p(?:50|90|95|99(?:\.9)?)(?![\da-z.])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     private static readonly Regex Change = new(
@@ -80,6 +84,15 @@ internal sealed record SourceAnswer(string Text, string Calculation)
             var same=phrases.SelectMany(p=>Regex.Split(p.Text,"[，,]"))
                 .Where(v=>Target.Matches(v).Any(m=>m.Value.Equals(tag,StringComparison.OrdinalIgnoreCase))).Distinct().Take(5).ToArray();
             if(same.Length>0)return new(string.Join("\n",same),"");
+        }
+        // A ranked paragraph can cover goal, contribution and method in
+        // adjacent sentences. Keep the requested part even when only the
+        // opening sentence repeats a generic word such as “研究”.
+        if(!overview && !role && !Timing.IsMatch(question))
+        {
+            var focus=AskTest.IsMatch(question)?Evaluated:AskMethod.IsMatch(question)?Method:null;
+            if(focus!=null && phrases.Any(p=>focus.IsMatch(p.Text)))
+                phrases=phrases.Where(p=>focus.IsMatch(p.Text)).ToArray();
         }
         int budget=detailed?480:265;
         var picks=new List<string>();

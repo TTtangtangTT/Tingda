@@ -43,7 +43,7 @@ internal sealed class ProjectIndex
             "本人|我负责|我主要|我承担|我担任|我独立|我完成|我主导|我参与|由我|职责|分工|具体贡献|个人贡献|我的工作|个人工作|主要任务|工作内容|负责|承担|任务分配|独立完成|独立实现|主要负责|主要承担|主导开发|担任|牵头|岗位|responsib|my role|my contribution|i led|i built|i owned|i handled|i developed|i designed|i implemented|i was|i worked|i managed|owned the",
             "负责|职责|分工|角色|承担|个人贡献|个人的贡献|你的贡献|你的主要工作|你做了|你干了|你具体做|你做过什么|做了哪些工作|你参与|你实现|你主导|亲自|自己做|独立完成|哪一部分|哪部分|哪一块|哪块|岗位|your role|your part|your work|your contribution|what did you do|your responsibilities|your tasks|in charge of|which part did you|responsib|you personally|you own|you handle|you implement|you contribute|you work on"),
         new(Topic.Method,
-            "采用|算法|方法|技术方案|研究方案|技术路线|架构设计|实现方式|解决方案|通过|引入|设计了|构建了|提出了|基于|利用|开发了|实现了|建模|模型训练|处理流程|approach|method|algorithm|solution|implemented|we use|we chose|using |based on|designed a",
+            "采用|选用|运用|使用了|算法|方法|技术方案|研究方案|技术路线|架构设计|实现方式|解决方案|通过|引入|设计了|构建了|提出了|基于|利用|开发了|实现了|建模|模型训练|处理流程|approach|method|algorithm|solution|implemented|we use|we chose|using |based on|designed a",
             "方法|方案|技术路线|怎么做的|如何做的|怎么实现|如何实现|实现过程|实现思路|设计思路|怎么解决|如何解决|怎么完成|核心算法|采用什么|为什么选用|为什么选择|approach|method|solution|how did you implement|how did you solve"),
         new(Topic.Stack,
             "技术栈|技术选型|架构|框架|前端|后端|数据库|编程语言|开发工具|开发环境|部署环境|微服务|运行环境|tech stack|architecture|framework|backend|frontend|python|pytorch|tensorflow|react|spring boot|springboot|vue|mysql|postgresql|redis|kafka|docker|kubernetes|fastapi|sql server|.net|golang|java|c++|c#",
@@ -89,6 +89,7 @@ internal sealed class ProjectIndex
     private static readonly SearchValues<string> GroupQuery = Terms("团队|谁|分工|同事|其他人|供应商|外包|team|who |vendor|contractor");
     private static readonly SearchValues<string> ClearGoal = Terms("项目目标|项目简介|项目概述|项目背景|研究目标|研究目的|本项目|本课题|旨在|目标是|为了解决|objective|goal of|our goal|aims to|project overview");
     private static readonly SearchValues<string> ClearMethod = Terms("采用|算法|方案|技术路线|方法|架构设计|引入|提出|建模|模型训练|approach|method|algorithm|solution|we chose");
+    private static readonly Regex AppliedMethod = new(@"(?:使用|借助|选取|选择|引入)[^。；，\n]{1,36}(?:进行|实现|识别|优化|分类|评估|建模|训练|预测|分析|检测|处理|解决|构建|作为|来做|计算|提取)",RegexOptions.NonBacktracking);
     private static readonly SearchValues<string> ClearStack = Terms("技术栈|开发环境|技术选型|开发工具|架构|tech stack|architecture|technologies|frameworks");
     private static readonly SearchValues<string> Observed = Terms("测试结果|压测结果|实际结果|实测|验收|上线后|优化后|最终|达到|测得|统计显示|性能测试|测试记录|observed|production|measured|after deployment|achieved");
     private static readonly SearchValues<string> Planned = Terms("目标|预计|预期|计划|争取|有望|需求|假设|估算|希望|should|target|planned|expected");
@@ -156,6 +157,7 @@ internal sealed class ProjectIndex
                     var span = body.AsSpan();
                     Topic tags = Topic.None;
                     foreach (var cue in Cues) if (span.ContainsAny(cue.Body)) tags |= cue.Tag;
+                    if((tags & Topic.Method)==0 && AppliedMethod.IsMatch(body)) tags |= Topic.Method;
                     var percentiles = Percentiles(body);
                     if (percentiles.Length > 0) tags |= Topic.Speed;
                     bool measured = body.Any(char.IsDigit);

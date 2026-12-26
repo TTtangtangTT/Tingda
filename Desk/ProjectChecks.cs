@@ -109,7 +109,7 @@ public partial class MainWindow
     {
         string View(string name)=>Path.Combine(folder,name+".png");
         var cfg=new Options(Scene.Interview,project with {Strict=true},Scope:44);
-        var dialog=new ProjectWindow(cfg,brain,()=>true);
+        var dialog=new ProjectWindow(cfg with {Project=project with {Strict=false}},brain,()=>true);
         var watch=Stopwatch.StartNew();
         await dialog.AnalyzeAsync();
         var summary=dialog.Preview?.Summary;
@@ -159,7 +159,7 @@ public partial class MainWindow
         using var server=new TcpListener(IPAddress.Loopback,0);
         server.Start();
         int port=((IPEndPoint)server.LocalEndpoint).Port;
-        var opts=new Options(Project:project,Remote:true,Endpoint:$"http://127.0.0.1:{port}/v1/chat/completions",Model:"mock", Key:"demo-secret");
+        var opts=new Options(Project:project,Remote:true,Endpoint:$"http://127.0.0.1:{port}/v1/chat/completions",Model:"mock", Key:"demo-secret", AllowProjectApi:true);
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var token=timeout.Token;
         var received=new List<string>();

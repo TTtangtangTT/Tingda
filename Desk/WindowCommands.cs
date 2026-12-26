@@ -8,50 +8,51 @@ public partial class MainWindow
 {
     private void EditNotes(object sender, RoutedEventArgs e) => Configure(true);
     private void EditSettings(object sender, RoutedEventArgs e) => Configure(false);
-    private void Configure(bool editNotes)
+    private void Configure(bool editNotes,string[]? paths=null)
     {
+        if(stealth || chatBusy || closing) return;
+        var before=options;
         Options cfg;
+        bool skip=false;
         if(editNotes)
         {
-            var dialog = new ProjectWindow(options,brain,()=> session==null && active==null && !closing) { Owner=this };
+            var dialog=new ProjectWindow(options,brain,()=>session==null && active==null && !closing && preparation==null){Owner=this};
+            if(paths!=null) dialog.Loaded+=async (_,_)=>await dialog.AddAsync(paths);
             if(dialog.ShowDialog()!=true) return;
-            cfg = options with { Project=dialog.Result };
+            cfg=options with { Project=dialog.Result, AllowProjectApi=dialog.AllowApi };
+            skip=dialog.SkipAutomaticAnalysis;
         }
         else
         {
-            var dialog = new Preferences(options) { Owner = this };
-            bool apply = dialog.ShowDialog() == true;
+            var dialog=new Preferences(options){ Owner=this };
+            bool apply=dialog.ShowDialog()==true;
             RefreshLocalEntry();
-            if (!apply) return;
-            cfg = dialog.Result;
+            if(!apply) return;
+            cfg=dialog.Result;
         }
-        bool restoringRemote=options.Remote && options.Project?.Strict==true && cfg.Remote && cfg.Project?.Strict!=true;
-        if(restoringRemote)
+        // A background summary can finish while this dialog is open. Preserve
+        // it if the user hasn't changed the underlying files and notes.
+        if(ReferenceEquals(before.Project?.Topics,cfg.Project?.Topics) && cfg.Project is {} same)
         {
-            var host=new Uri(cfg.Endpoint).Host;
-            var prompt="已退出「仅依据资料回答」。是否恢复使用外部接口 "+host+"？\n\n"+
-                (session!=null?"收听正在进行，后续自动回答也会生效。":"")+
-                "问题和相关文字会发送至此服务。选择「否」将使用本地模型并清除密钥。";
+            if(ReferenceEquals(before.Project,cfg.Project) || before.Project==cfg.Project) cfg=cfg with {Project=options.Project};
+            else if(same.Summary.Length==0 && options.Project?.Summary is {Length:>0} digest)
+                cfg=cfg with {Project=same with {Summary=digest}};
+        }
+        if(editNotes && !before.UsesApi && cfg.UsesApi && cfg.Project==null)
+        {
+            var prompt="移除资料后，是否将后续问题发至 "+new Uri(cfg.Endpoint).Host+"？选择「否」将使用本机回答。";
             if(MessageBox.Show(this,prompt,"选择回答模型",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)
                 cfg=cfg with {Remote=false,Key=""};
         }
-        bool providerChanged=options.Remote != cfg.Remote || (options.Remote && (options.Endpoint != cfg.Endpoint || options.Key != cfg.Key || options.Model != cfg.Model));
-        bool outboundChanged=(options.Remote && options.Project?.Strict!=true)!=(cfg.Remote && cfg.Project?.Strict!=true);
-        if (providerChanged || !ReferenceEquals(options.Project,cfg.Project))
-        {
-            DropPending();
-            generation?.Cancel();
-            if(providerChanged || outboundChanged) consented = false;
-            cfg = cfg with { Scope = options.Scope+1 };
-        }
-        if (cfg!=options) lastSpoken=null;
-        options = cfg;
-        UpdateOptions();
-        if (current != null) UpdateAnswer();
+        ApplySettings(cfg,skip);
     }
     private void PinClick(object sender, RoutedEventArgs e)
     {
-        Topmost = !Topmost;
+        if(!stealth) SetPin(!Topmost);
+    }
+    private void SetPin(bool value)
+    {
+        Topmost = value;
         PinText.Text = Topmost ? "已置顶" : "置顶";
         PinIcon.Text = Topmost ? "\uE77A" : "\uE718";
         SetBack(Pin, Topmost ? "Wash" : "TransparentBrush");
@@ -60,7 +61,10 @@ public partial class MainWindow
     private void CompactClick(object sender, RoutedEventArgs e) => SetCompact(!compact);
     internal void SetCompact(bool enabled)
     {
-        if (enabled == compact) return;
+        if (enabled == compact || stealth) return;
+        if(enabled) HideChats();
+        ChatActions.Visibility=ShowWhen(!enabled);
+        ChatBar.Margin=enabled ? new(14,5,10,0) : new(20,10,20,0);
         compact = enabled;
         if (enabled)
         {
@@ -86,7 +90,7 @@ public partial class MainWindow
         AnswerTools.Margin = enabled ? new(5, 0, 4, 3) : new(13, 4, 15, 9);
         Input.MaxLines = enabled ? 2 : 4;
         TopBar.Margin = enabled ? new(13, 7, 10, 7) : new(23, 14, 23, 14);
-        ContentGrid.Margin = enabled ? new(8) : new(20, 18, 20, 0);
+        ContentGrid.Margin = enabled ? new(8) : new(20, 10, 20, 0);
         Starter.Margin = enabled ? new(16, 4, 13, 4) : new(31, 12, 28, 16);
         StarterHeading.FontSize = enabled ? 18 : 25;
         PromptNotes.Visibility = ShowWhen(!enabled);
@@ -111,12 +115,40 @@ public partial class MainWindow
             Left = previousBounds.X; Top = previousBounds.Y;
             WindowState = previousState;
         }
+        UpdateChatBar();
     }
     private void WindowKeys(object sender, KeyEventArgs e)
     {
+        if(e.IsRepeat && e.Key==Key.Enter && e.OriginalSource is System.Windows.Controls.Primitives.ButtonBase)
+        {
+            e.Handled=true;
+            return;
+        }
+        if(e.Key==Key.Escape && (PrivateSheet.Visibility==Visibility.Visible || ChatOverlay.Visibility==Visibility.Visible))
+        {
+            if(!protectionLost) { HidePrivateSheet(); HideChats(); }
+            e.Handled=true;
+            return;
+        }
+        if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift) && e.Key==Key.H)
+        {
+            if(!e.IsRepeat && ChatOverlay.Visibility!=Visibility.Visible) SetPrivacy(!stealth);
+            e.Handled=true;
+            return;
+        }
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        if (protectionLost || confirmation!=null) { e.Handled=true; return; }
+        if(stealth && e.Key is Key.OemComma or Key.B or Key.NumPad0 or Key.D0 or Key.M or Key.N or Key.S)
+        {
+            Notify("隐身模式下已锁定窗口设置。关闭后可切换聊天、编辑资料或调整透明度。");
+            e.Handled=true;
+            return;
+        }
+        if(ChatOverlay.Visibility==Visibility.Visible && e.Key is not (Key.N or Key.S)) return;
         switch (e.Key)
         {
+            case Key.N: if(!e.IsRepeat) NewChatClick(sender,e); break;
+            case Key.S: if(!e.IsRepeat) SaveChatClick(sender,e); break;
             case Key.OemComma: OpenLook(sender, e); break;
             case Key.B: EditNotes(sender,e); break;
             case Key.NumPad0:
@@ -125,9 +157,9 @@ public partial class MainWindow
             case Key.OemPlus: ChangeSize(1); break;
             case Key.Subtract:
             case Key.OemMinus: ChangeSize(-1); break;
-            case Key.R: if (Start.IsEnabled) StartClick(sender, e); break;
+            case Key.R: if (!e.IsRepeat && Start.IsEnabled) StartClick(sender, e); break;
             case Key.J: if (!stopping && running && session?.Demo == false) session.FlushPhrase(); break;
-            case Key.M: SetCompact(!compact); break;
+            case Key.M: if(!e.IsRepeat) SetCompact(!compact); break;
             case Key.L: Input.Focus(); Input.SelectAll(); break;
             default: return;
         }
@@ -138,11 +170,16 @@ public partial class MainWindow
         closing = true;
         if (handle is { IsDisposed:false }) handle.RemoveHook(FollowWindows);
         timer.Stop();
+        checkPrivacy.Stop();
+        confirmation?.TrySetResult(false);
+        CancelPreparation();
         audioVersion++;
         session?.Stop(true);
         lifetime.Cancel();
         brain.Dispose();
         lifetime.Dispose();
         options = new Options();
+        chats.Clear();
+        currentChat=new();
     }
 }

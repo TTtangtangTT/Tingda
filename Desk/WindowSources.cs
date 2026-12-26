@@ -144,9 +144,12 @@ public partial class MainWindow
             AudioControls();
             return;
         }
-        if (!Start.IsEnabled || !SourceReady || closing) return;
+        if (!Start.IsEnabled || !SourceReady || closing || protectionLost || confirmation!=null || chatBusy) return;
+        var startChat=currentChat;
+        int startScope=options.Scope;
+        bool privateStart=stealth;
         bool matchedNow=!appMode && await TryActiveMeeting();
-        if (closing || session!=null || !SourceReady) return;
+        if (closing || session!=null || !SourceReady || startChat!=currentChat || options.Scope!=startScope || protectionLost) return;
         PlaybackApp? target = null;
         if (appMode)
         {
@@ -154,7 +157,7 @@ public partial class MainWindow
             // Audio often moves from the meeting window to a newly started
             // worker. Recheck the chosen app, never a different app or device.
             if (!matchedNow) await LoadDevices();
-            if (closing || session != null || !appMode || AppPicker.Selected==null) return;
+            if (closing || session != null || !appMode || AppPicker.Selected==null || startChat!=currentChat || options.Scope!=startScope || protectionLost) return;
             target = SelectedApp;
             if (target == null)
             {
@@ -162,16 +165,20 @@ public partial class MainWindow
                 return;
             }
         }
+        RecheckPrivacy();
+        if(protectionLost || privateStart!=stealth || chatBusy || ChatOverlay.Visibility==Visibility.Visible) return;
         if (!consented)
         {
             var detail = (appMode ? $"将自动匹配「{SourceLabel}」的音频，只收听匹配到的进程和它的子进程。" +
                     (AppPicker.Selected!.Group.Browser ? "同一浏览器的其他标签页也可能被收听。" : "") :
                 "将收听所选播放设备的全部声音，包括其他应用。") + "不会打开麦克风，也不会保存录音。\n\n" +
-                (options.Remote && options.Project?.Strict!=true ? "已开启外部接口，问题和相关资料会发送给你配置的模型服务。合并补充后会重新请求，可能额外计费。\n\n" : "") +
+                (options.UsesApi ? "已开启外部接口，问题和相关资料会发送给你配置的模型服务。合并补充后会重新请求，可能额外计费。\n\n" : "") +
                 "请确认参与者知情同意，且活动规则允许使用辅助工具。";
-            if (MessageBox.Show(this, detail, "开始收听前请确认", MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            if (!await ConfirmListening(detail) || closing || protectionLost || privateStart!=stealth || startChat!=currentChat || startScope!=options.Scope) return;
             consented = true;
         }
+        RecheckPrivacy();
+        if(protectionLost || closing) return;
         automaticSource=false;
         await Listen(false,target:target);
     }

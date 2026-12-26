@@ -58,7 +58,8 @@ public partial class MainWindow
             DropPending();
             generation?.Cancel();
         }
-        var cfg = demo ? new Options(Scene.Technical) : options;
+        var cfg = AnswerOptions(demo);
+        PrioritizeQuestion();
         if (automatic && session!=null && !cfg.Remote && cfg.Project?.Strict!=true && !LocalBrain.Installed)
         {
             Notify(demo
@@ -68,6 +69,7 @@ public partial class MainWindow
         }
         var turn = new Turn(question, source, context, cfg, demo);
         history.Add(turn);
+        TouchChat();
         Export.IsEnabled = History.IsEnabled = true;
         Clear.IsEnabled = session == null;
         HistoryLabel.Text = $"历史问题 {history.Count}";
@@ -148,6 +150,8 @@ public partial class MainWindow
                 }
                 if (CheckFigures.Applies(config, turn.Question) || prompt.Facts.Length>0 && config.Project?.Files.Length>0)
                     turn.Figures = new CheckFigures(prompt.Facts);
+                else if(config.Structured && prompt.Facts.Length==0)
+                    turn.Measurements = new CheckFigures(turn.Question+"\n"+turn.Context);
                 if (current == turn) UpdateAnswer();
                 if (config.Remote) await OnlineAnswer.AnswerAsync(config, prompt, Delta, cancel.Token);
                 else
@@ -179,18 +183,21 @@ public partial class MainWindow
                 {
                     BeginAnswer(next,true);
                 }
+                else if(!closing) ResumeLocalAnalysis();
+                if(!closing) TouchChat();
             }
         }
     }
     private void ShowTurn(Turn t)
     {
         arriving=null;
+        if(current!=t && !swapping) TouchChat();
         current = t;
         StarterScroll.Visibility = Visibility.Collapsed;
         QuestionFrame.Visibility = AnswerTools.Visibility = Output.Visibility = Visibility.Visible;
         Origin.Text = $"{t.Source}   ·   {t.Time:HH:mm:ss}   ·   {Questions.Scenes[(int)t.Topic]}" + (t.Revised ? "   ·   已合并补充" : "");
         QuestionText.Text = t.Question;
-        QuestionText.ToolTip = t.Question;
+        QuestionText.ToolTip = stealth ? null : t.Question;
         QuestionText.ScrollToHome();
         CopyLabel.Text = "复制";
         if (t.BeforeRevision==null) Output.ScrollToHome();
@@ -205,6 +212,7 @@ public partial class MainWindow
         bool next=arriving!=null;
         var body = t.BeforeRevision ?? t.Answer;
         if (t.Error.Length > 0) body += (body.Length == 0 ? "" : "\n\n") + t.Error;
+        if(stealth && t.Error.Length==0 && body.Length!=0) body=ReadingLines(body);
         if (Output.Text != body)
         {
             var offset = Output.VerticalOffset;
@@ -235,10 +243,12 @@ public partial class MainWindow
     private void ViewReference(object sender, RoutedEventArgs e)
     {
         if (current is not { Reference.Length: > 0 } turn) return;
+        if(stealth) { PrivateReference(turn); return; }
         ReadDialog.Open(this,"核对资料","本题生成时选中的原文，供核对数字和个人经历。以下文件名和位置仅在本机显示。",[turn.Reference]);
     }
     private void ShowHistory(object sender, RoutedEventArgs e)
     {
+        if(stealth) { PrivateHistory(); return; }
         var menu = new ContextMenu { Style=(Style)FindResource("ActionMenu"), MaxHeight = Math.Min(Height * .7, 510), MaxWidth = Math.Min(ActualWidth - 32, 540), PlacementTarget = History, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         foreach (var t in history.AsEnumerable().Reverse())
         {
@@ -292,6 +302,7 @@ public partial class MainWindow
     {
         if (InputHint == null) return;
         InputHint.Visibility = ShowWhen(Input.Text.Length == 0);
+        if(!swapping) TouchChat();
     }
     private bool ClipboardText(string text)
     {
@@ -328,7 +339,7 @@ public partial class MainWindow
         if (MessageBox.Show(this, "清除本次转写、提问和回答？已添加的背景资料会保留。", "清空会话", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
         ResetSession();
     }
-    internal void ResetSession()
+    internal void ResetSession(bool switching=false)
     {
         lastSpoken=null;
         arriving=null;
@@ -339,10 +350,28 @@ public partial class MainWindow
         generation?.Cancel();
         generation = null;
         current = active = null;
-        speech.Clear(); history.Clear(); Feed.Children.Clear();
+        if(!switching)
+        {
+            speech.Clear(); history.Clear();
+            if(!currentChat.Named) currentChat.Name="";
+            currentChat.Selected=null;
+            currentChat.Draft="";
+            currentChat.Preparation=preparation==null?"":currentChat.Preparation;
+            TouchChat();
+        }
+        Feed.Children.Clear();
+        QuestionText.ToolTip=null;
+        if(History.ContextMenu is {} menu) menu.IsOpen=false;
+        scrollVersion++;
         History.ContextMenu = null;
         CheckReference.Visibility = Visibility.Collapsed;
-        QuestionText.Clear(); Output.Clear(); Input.Clear();
+        foreach(var box in new[]{QuestionText,Output,Input})
+        {
+            bool enabled=box.IsUndoEnabled;
+            box.IsUndoEnabled=false;
+            box.Clear();
+            box.IsUndoEnabled=enabled;
+        }
         Export.IsEnabled = Clear.IsEnabled = History.IsEnabled = false;
         HistoryLabel.Text = "历史问题";
         Intro.Visibility = StarterScroll.Visibility = Visibility.Visible;

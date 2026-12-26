@@ -47,7 +47,7 @@
       <div class="ribbon" aria-hidden="true"></div>
       <div class="wrap lead">
         <div class="intro">
-          <p class="platform"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#window"/></svg> Windows 桌面版<span></span>v1.1.4</p>
+          <p class="platform"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#window"/></svg> Windows 桌面版<span></span>v1.2.0</p>
           <h1 id="headline">面试与答辩助手</h1>
           <p class="summary">听答把会议提问转成文字，从简历、论文和<span>项目资料</span>中查找原文，整理出一份参考回答。</p>
           <div class="actions">
@@ -82,9 +82,9 @@
         <div class="kicker">功能演示</div>
         <h2>用自己的项目试一问</h2>
         <div class="steps">
-          <a href="assets/import.png" class="step active" data-name="导入项目资料">
-            <span class="number">01</span><span><strong>导入资料</strong>
-            <span class="explain">把项目说明、分工记录和测试表格一起拖进「背景资料」。看底部的进度条，就知道读到了哪一页。</span></span>
+          <a href="assets/chats.png" class="step active" data-name="分项目保存和切换聊天">
+            <span class="number">01</span><span><strong>新聊天</strong>
+            <span class="explain">一个项目开一个聊天。拖入文件后，听答在本机提取关键词，自动整理项目背景。切换聊天时，资料和问答各自保留。</span></span>
           </a>
           <a href="assets/sources.png" class="step" data-name="查找原文">
             <span class="number">02</span><span><strong>核对原文</strong>
@@ -94,15 +94,15 @@
             <span class="number">03</span><span><strong>会议问答</strong>
             <span class="explain">选择正在开会的应用。对方补充条件时，听答会尝试合并提问，等新回答可以阅读再换下原答。</span></span>
           </a>
-          <a href="assets/models.png" class="step" data-name="本地模型信息">
-            <span class="number">04</span><span><strong>本地模型</strong>
-            <span class="explain">从主窗口打开「本地模型」，可以看到回答和转写分别用什么模型、文件有多大，也能检查文件是否完整。</span></span>
+          <a href="assets/private.png" class="step" data-name="隐身模式浮窗示例">
+            <span class="number">04</span><span><strong>隐身模式</strong>
+            <span class="explain">打开右上方的开关，回答会分行显示在置顶浮窗里。听答会请求系统排除主窗口，正式共享前请核对预览。</span></span>
           </a>
         </div>
       </div>
       <div class="visual">
-        <a id="preview" href="assets/import.png" aria-label="放大查看导入项目资料">
-          <img id="shot" src="assets/import.png" alt="导入第 2 份资料，读取到 17,850 行，总进度 54%" width="856" height="659" loading="lazy">
+        <a id="preview" href="assets/chats.png" aria-label="放大查看分项目保存和切换聊天">
+          <img id="shot" src="assets/chats.png" alt="聊天列表中分别保存订单检索和农田遥感项目" width="1054" height="705" loading="lazy">
           <span class="magnify"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#zoom"/></svg></span>
         </a>
       </div>
@@ -114,11 +114,11 @@
         <ol>
           <li><span>1</span>
             <h3>解压 Windows 版</h3>
-            <p>把<a href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip">下载包</a>完整解压到可写目录，打开「听答 1.1.exe」。请保留旁边的三个文件夹。若提示缺少运行环境，请安装 <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0">.NET 10 桌面运行时 x64</a>。</p>
+            <p>把<a href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip">下载包</a>完整解压到可写目录，打开「听答 1.2.exe」。请保留旁边的三个文件夹。若提示缺少运行环境，请安装 <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0">.NET 10 桌面运行时 x64</a>。</p>
           </li>
           <li><span>2</span>
             <h3>选择回答方式</h3>
-            <p>仅转写、查原文可以直接用。想在本机生成回答，点<a class="open-image" data-name="获取本地回答模型" href="assets/setup.png">「获取模型」</a>下载约 2.50 GB 的模型或选取已有文件。也可在设置中接入自己的 API。</p>
+            <p>仅转写、查原文可以直接用。想在本机生成回答，点<a class="open-image" data-name="获取本地回答模型" href="assets/setup.png">「获取模型」</a>下载约 2.50 GB 的模型或选取已有文件。也可在<a class="open-image" data-name="外部接口和资料授权" href="assets/settings.png">「设置」</a>中接入自己的 API。</p>
           </li>
           <li><span>3</span>
             <h3>试一段内置音频</h3>
@@ -132,8 +132,17 @@
       <div class="answers">
         <details>
           <summary>声音和我的资料会发到哪里？</summary>
-          <p>听答接收电脑播放的声音，在本机转写，不主动打开麦克风，也不保存录音。使用本地模型时，问题和项目资料都在本机处理。退出后会话会清空，需要留档请提前导出。</p>
-          <p>如果你启用了外部接口，问题、相关原文和必要的上一轮问答会发给所选服务。「用 API 归纳」会在发送摘录前请你确认。勾选「仅依据资料回答」后，听答会在本机摘取原文，提问不发给模型。</p>
+          <p>听答在本机转写电脑播放的声音，不打开麦克风，不保存录音。关键词和索引留在当前聊天，不会发给搜索引擎，也不会用来训练本地模型。</p>
+          <p>启用外部接口后，问题、相关转写和必要的上一轮问答会发给所选服务。添加资料后，需单独允许该服务使用当前聊天的资料，才会发送选取的原文用于归纳和回答。服务商可能收费或保留文字。「用 API 归纳」只确认一次请求。</p>
+        </details>
+        <details>
+          <summary>隐身模式能保证别人看不到吗？</summary>
+          <p>不能保证。右上方的「隐身模式」会把听答切换到置顶浮窗，请求 Windows 10 2004 或更高版本在支持的捕获方式中排除主窗口。任务栏、外部摄像头和部分共享方式仍可能显示应用信息。请先检查共享预览，停止共享后再关闭开关。</p>
+          <p>开关不会启动收听，也不会更改资料授权。如果检测到系统保护失效，听答会遮住问答、停止收听，并提示你重试。</p>
+        </details>
+        <details>
+          <summary>不同聊天会共用资料吗？怎么保存？</summary>
+          <p>按 Ctrl + N 新建聊天，只会检索当前聊天的资料。临时聊天退出后清除。按 Ctrl + S 将当前的资料、转写、问答和草稿加密保存在本机，更改后请再次保存。点「聊天」可重新打开、改名或删除。存档不包含接口密钥和发送授权。</p>
         </details>
         <details>
           <summary>对方停顿后又补充半句，原回答会消失吗？</summary>
@@ -142,7 +151,7 @@
         <details>
           <summary>可以一次放进多少份资料？</summary>
           <p>每个项目最多 200 份、共 500 万字。单个文件最多 50 MB、80 万字。支持 PDF、Word（DOCX）、PPTX、XLSX、CSV、TXT、Markdown 和常见源码。扫描件请先做文字识别。</p>
-          <p>导入时可以点「停止处理」。读取结束后会列出重复、空白等跳过原因。可以另存为 .tingda 项目，下次用同一 Windows 账户打开。</p>
+          <p><a class="open-image" data-name="文件导入进度" href="assets/import.png">导入时</a>可以点「停止处理」。读取结束后会列出重复、空白等跳过原因。可以另存为 .tingda 项目，下次用同一 Windows 账户打开。</p>
         </details>
         <details>
           <summary>需要先归纳项目背景，才能结合资料回答吗？</summary>
@@ -154,7 +163,7 @@
         </details>
         <details>
           <summary>没有独立显卡，能在本机回答吗？</summary>
-          <p>可以。听答使用 CPU 运行 Qwen3-4B-Instruct-2507，处理器需支持 AVX2、FMA 和 BMI2。语音转写使用 SenseVoiceSmall。安装好回答模型后，可以断网使用。点「本地模型」可以查看处理器支持情况并校验文件。</p>
+          <p>可以。听答使用 CPU 运行 Qwen3-4B-Instruct-2507，处理器需支持 AVX2、FMA 和 BMI2。语音转写使用 SenseVoiceSmall。安装好回答模型后，可以断网使用。点<a class="open-image" data-name="本地模型信息" href="assets/models.png">「本地模型」</a>可以查看处理器支持情况并校验文件。</p>
         </details>
         <details>
           <summary>可以在正式面试或答辩时使用吗？</summary>

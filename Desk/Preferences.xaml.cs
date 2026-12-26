@@ -8,7 +8,8 @@ public partial class Preferences : Window
     internal Options Result { get; private set; }
     private CancellationTokenSource? probe;
     private bool closed;
-    private const string DefaultNote = "模型设置和密钥仅本次有效。切换模型会停止未完成的回答。";
+    private string? authority;
+    private const string DefaultNote = "模型设置和密钥仅本次运行有效。切换模型会停止正在生成的回答。";
     internal Preferences(Options current)
     {
         Result=current;
@@ -23,20 +24,36 @@ public partial class Preferences : Window
             ["Ctrl + B"]="项目资料",["Ctrl + 滚轮"]="调整回答字号",
             ["Enter"]="提交问题",["Shift + Enter"]="插入换行"
         };
-        Length.ItemsSource=new[]{"简明口述  ·  约 130 字","展开说明  ·  约 250 字"};
+        Length.ItemsSource=new[]{"简明 · 约 130 字","展开 · 约 250 字"};
         Length.SelectedIndex=current.Detailed?1:0;
         LocalName.Text=LocalBrain.ModelId+"  ·  "+LocalBrain.Quantization;
-        Provider.ItemsSource=new[]{"本地模型  ·  在本机运行","外部接口  ·  自行配置"};
+        Provider.ItemsSource=new[]{"本地模型","外部接口"};
         Provider.SelectedIndex=current.Remote?1:0;
         RefreshModelTip();
+        FlashPreset.Content=OnlineAnswer.DeepSeekFlash;
+        ProPreset.Content=OnlineAnswer.DeepSeekPro;
         Url.Text=current.Endpoint.Length>0?current.Endpoint:"https://api.openai.com/v1/chat/completions";
+        authority=Authority(Url.Text);
         Model.Text=current.Model;
-        KeyBox.Password=current.Key;
-        Url.TextChanged+=(_,_)=>{if(KeyBox.Password.Length>0) KeyBox.Clear(); Inform();};
-        KeyBox.PasswordChanged+=(_,_)=>Inform();
-        Model.TextChanged+=(_,_)=>Inform();
+        if(current.Remote && current.Endpoint.Length>0 && authority!=null) KeyBox.Password=current.Key;
+        Stream.IsChecked=current.Stream;
+        AllowProjectApi.Visibility=current.Project==null ? Visibility.Collapsed : Visibility.Visible;
+        AllowProjectApi.IsEnabled=current.Project is {Strict:false};
+        AllowProjectApi.IsChecked=current.Remote && AllowProjectApi.IsEnabled && current.AllowProjectApi;
+        Url.TextChanged+=(_,_)=>{
+            var next=Authority(Url.Text);
+            if(next==null || !string.Equals(authority,next,StringComparison.OrdinalIgnoreCase)) KeyBox.Clear();
+            authority=next;
+            ServiceChanged();
+        };
+        KeyBox.PasswordChanged+=(_,_)=>ServiceChanged();
+        Model.TextChanged+=(_,_)=>ServiceChanged();
+        Stream.Click+=(_,_)=>RefreshModelOptions();
+        AllowProjectApi.Checked+=(_,_)=>RefreshPrivacy();
+        AllowProjectApi.Unchecked+=(_,_)=>RefreshPrivacy();
         Closed+=(_,_)=>{closed=true;probe?.Cancel();};
-        Inform();
+        RefreshModelOptions();
+        RefreshPrivacy();
     }
     private void Inform(string text=DefaultNote,string color="Muted")
     {
@@ -59,17 +76,64 @@ public partial class Preferences : Window
         bool online=Provider.SelectedIndex==1;
         LocalPane.Visibility=online?Visibility.Collapsed:Visibility.Visible;
         OnlinePane.Visibility=online?Visibility.Visible:Visibility.Collapsed;
-        Save.Content=online?"启用外部接口":"应用";
-        Inform();
+        AllowProjectApi.IsChecked=false;
+        RefreshPrivacy();
+        RefreshModelOptions();
+        SettingsPane.ScrollToTop();
+    }
+    private static string? Authority(string text) =>
+        Uri.TryCreate(text.Trim(),UriKind.Absolute,out var uri) && uri.UserInfo.Length==0 &&
+        (uri.Scheme=="https" || (uri.Scheme=="http" && uri.IsLoopback)) && uri.Host.Length>0
+            ? uri.GetLeftPart(UriPartial.Authority) : null;
+
+    private void UseDeepSeek(object sender,RoutedEventArgs e)
+    {
+        Url.Text=OnlineAnswer.DeepSeekEndpoint;
+        Model.Text=OnlineAnswer.DeepSeekFlash;
+        KeyBox.Focus();
+    }
+    private void PickModel(object sender,RoutedEventArgs e)
+    {
+        Model.Text=sender==ProPreset ? OnlineAnswer.DeepSeekPro : OnlineAnswer.DeepSeekFlash;
+    }
+    private void ServiceChanged()
+    {
+        // Sharing is scoped to the current chat, endpoint, account and model.
+        AllowProjectApi.IsChecked=false;
+        RefreshModelOptions();
+    }
+    private void RefreshModelOptions()
+    {
+        string endpoint=OnlineAnswer.NormalizeEndpoint(Url.Text);
+        bool official=OnlineAnswer.IsDeepSeek(endpoint);
+        DeepSeekModels.Visibility=official ? Visibility.Visible : Visibility.Collapsed;
+        ModelHint.Visibility=official ? Visibility.Collapsed : Visibility.Visible;
+        if(Provider.SelectedIndex==1 && official && Model.Text.Trim().Equals("deepseek",StringComparison.OrdinalIgnoreCase))
+            Inform($"请把模型名 deepseek 改为 {OnlineAnswer.DeepSeekFlash} 或 {OnlineAnswer.DeepSeekPro}。","Danger");
+        else Inform();
+    }
+    private void RefreshPrivacy()
+    {
+        var project=Result.Project;
+        bool allow=project is {Strict:false} && AllowProjectApi.IsChecked==true;
+        Save.Content=Provider.SelectedIndex!=1 ? "应用" : project!=null && !allow ? "保存设置" : "启用外部接口";
+        if(project==null)
+            PrivacyTip.Text="外部模型会收到问题、必要的转写和上轮问答。语音留在本机。请确认有权分享，服务商可能收费或留存文字。";
+        else if(project.Strict)
+            PrivacyTip.Text="已开启「仅依据资料回答」，问题和资料都留在本机。要使用外部模型，请先在项目资料中关闭此选项。";
+        else
+            PrivacyTip.Text=(allow ? "将发送" : "未勾选时仅用本地模型，未安装则查找原文。勾选后会发送")+
+                "问题、相关资料、必要的转写和上轮问答"+
+                (string.IsNullOrWhiteSpace(project.Summary) ? "，并发送选取的原文生成概览。" : "。")+
+                "请确认有权分享，服务商可能收费或留存文字。";
     }
     private Options? Config()
     {
-        string endpoint=Url.Text.Trim();
-        if(endpoint.TrimEnd('/').EndsWith("/v1",StringComparison.OrdinalIgnoreCase))
-            endpoint=endpoint.TrimEnd('/')+"/chat/completions";
+        bool online=Provider.SelectedIndex==1;
         var c=Result with {
-            Remote=Provider.SelectedIndex==1,Detailed=Length.SelectedIndex==1,
-            Endpoint=endpoint,Model=Model.Text.Trim(),Key=Provider.SelectedIndex==1?KeyBox.Password.Trim():""
+            Remote=online,Detailed=Length.SelectedIndex==1,Stream=Stream.IsChecked==true,
+            Endpoint=OnlineAnswer.NormalizeEndpoint(Url.Text),Model=Model.Text.Trim(),Key=online?KeyBox.Password.Trim():"",
+            AllowProjectApi=online && Result.Project is {Strict:false} && AllowProjectApi.IsChecked==true
         };
         if(OnlineAnswer.Validate(c) is string error){Inform(error,"Danger");return null;}
         return c;
@@ -79,12 +143,12 @@ public partial class Preferences : Window
         if(probe!=null){probe.Cancel();return;}
         if(Config() is not {Remote:true} cfg) return;
         using var stop=probe=new CancellationTokenSource(TimeSpan.FromSeconds(25));
-        Save.IsEnabled=Provider.IsEnabled=Url.IsEnabled=Model.IsEnabled=KeyBox.IsEnabled=false;
+        SetTesting(true);
         Test.Content="取消测试";
         Inform("正在连接 "+new Uri(cfg.Endpoint).Host+"…","Sea");
         try
         {
-            await OnlineAnswer.ProbeAsync(cfg,stop.Token);
+            await OnlineAnswer.ProbeAsync(cfg with {Project=null,AllowProjectApi=false},stop.Token);
             if(!closed) Inform("连接成功。已收到模型返回的文字。","Sea");
         }
         catch(OperationCanceledException){if(!closed) Inform("测试已取消或超时，请检查地址和模型。","AlertInk");}
@@ -95,9 +159,15 @@ public partial class Preferences : Window
             if(!closed)
             {
                 Test.Content="测试连接";
-                Save.IsEnabled=Provider.IsEnabled=Url.IsEnabled=Model.IsEnabled=KeyBox.IsEnabled=true;
+                SetTesting(false);
             }
         }
+    }
+    private void SetTesting(bool testing)
+    {
+        Save.IsEnabled=Provider.IsEnabled=Url.IsEnabled=Model.IsEnabled=KeyBox.IsEnabled=!testing;
+        DeepSeekPreset.IsEnabled=DeepSeekModels.IsEnabled=Stream.IsEnabled=!testing;
+        AllowProjectApi.IsEnabled=!testing && Result.Project is {Strict:false};
     }
     private void Apply(object sender,RoutedEventArgs e)
     {

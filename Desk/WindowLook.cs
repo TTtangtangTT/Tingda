@@ -25,6 +25,7 @@ public partial class MainWindow
     {
         if (message is 0x001A or 0x031A && Palette.Current.Mode == "System")
             Post(() => Palette.Apply(Palette.Current));
+        if(stealth && message is 0x031E or 0x007E or 0x02E0) Post(RecheckPrivacy);
         return 0;
     }
 
@@ -55,7 +56,7 @@ public partial class MainWindow
 
     private void OpenLook(object sender, RoutedEventArgs e)
     {
-        if (editingLook) return;
+        if (editingLook || stealth) return;
         editingLook = true;
         try
         {
