@@ -269,3 +269,37 @@ body:has(dialog[open]) { overflow: hidden; }
   :root { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; }
 }
+
+.sibling, .sibling-link, .visit { display: flex; align-items: center; }
+.sibling { font-size: 15px; font-weight: 600; gap: 6px; white-space: nowrap; }
+.sibling:hover, .sibling-link:hover .visit { text-decoration: underline; text-underline-offset: 4px; }
+.related { border-bottom: 1px solid var(--line); }
+.sibling-link { gap: 20px; padding-block: 35px; }
+.sibling-link strong { display: block; font-size: 19px; font-weight: 650; line-height: 1.5; }
+.sibling-link span > span { color: var(--copy); display: block; font-size: 15px; line-height: 1.75; margin-top: 5px; }
+.visit { flex-shrink: 0; font-size: 15px; font-weight: 600; margin-left: auto; gap: 6px; }
+.visit .icon { width: 16px; height: 16px; }
+.sibling, .sibling:hover, .visit, .sibling-link:hover strong { color: #087568; }
+@media (max-width: 960px) {
+  .nav { gap: 20px; }
+  nav { gap: 18px; }
+  .github::before { margin-right: 11px; }
+}
+@media (max-width: 855px) {
+  nav a:last-child { display: none; }
+}
+@media (max-width: 720px) {
+  .nav { gap: 12px; }
+  nav { gap: 13px; }
+  nav a:nth-child(3) { display: none; }
+  .sibling { font-size: 14px; gap: 4px; }
+  .sibling img { width: 19px; }
+  .sibling-link { display: grid; grid-template-columns: 40px auto; gap: 8px 14px; padding-block: 28px; align-items: start; }
+  .sibling-link strong { font-size: 17px; }
+  .sibling-link span > span { font-size: 14px; }
+  .visit { grid-column: 2; font-size: 14px; margin-left: 0; }
+}
+@media (max-width: 385px) {
+  nav { display: none; }
+  .sibling { margin-left: auto; }
+}
