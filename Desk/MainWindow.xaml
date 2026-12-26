@@ -36,8 +36,8 @@
        <TextBlock x:Name="LookLabel" Text="外观" MinWidth="28" Margin="7,0,0,0"/>
       </StackPanel>
      </Button>
-     <Button x:Name="SettingsButton" Click="EditSettings" Style="{StaticResource Flat}" Margin="3,0" ToolTip="回答长度、本地模型信息和外部接口">
-      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE713;"/><TextBlock Text="设置" Margin="7,0,0,0"/></StackPanel>
+     <Button x:Name="SettingsButton" Click="EditSettings" Style="{StaticResource Flat}" Margin="3,0" ToolTip="模型设置、回答长度和 API 配置">
+      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE713;"/><TextBlock Text="模型设置" Margin="7,0,0,0"/></StackPanel>
      </Button>
      <Border x:Name="ToolDivider" Width="1" Background="{DynamicResource Edge}" Margin="8,7"/>
      <Button x:Name="Pin" Click="PinClick" Style="{StaticResource Flat}" ToolTip="窗口始终置顶">
@@ -52,30 +52,57 @@
 
   <DockPanel x:Name="ChatBar" Grid.Row="1" Margin="20,10,20,0">
    <ToggleButton x:Name="StealthToggle" DockPanel.Dock="Right" Click="StealthClick" Cursor="Hand" VerticalAlignment="Center"
-      ToolTip="置顶精简窗口，并请求 Windows 在屏幕捕获中排除主窗口。请先在会议软件中核对共享预览。 Ctrl+Shift+H" AutomationProperties.Name="隐身模式">
+      Width="36" Height="34" AutomationProperties.Name="隐身模式" AutomationProperties.AcceleratorKey="Ctrl+Shift+H">
+    <ToggleButton.Style>
+     <Style TargetType="ToggleButton">
+      <Setter Property="Foreground" Value="{DynamicResource ButtonInk}"/>
+      <Setter Property="ToolTip" Value="隐身模式　Ctrl+Shift+H&#x0a;切换到置顶小窗，请求 Windows 在共享画面中排除主窗口。&#x0a;请先在会议软件中核对共享预览。"/>
+      <Setter Property="AutomationProperties.HelpText" Value="切换到置顶小窗并请求捕获保护，请先核对共享预览。"/>
+      <Style.Triggers>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Foreground" Value="{Binding ElementName=PrivacyState, Path=Foreground}"/>
+        <Setter Property="AutomationProperties.HelpText" Value="{Binding ElementName=PrivacyState, Path=Text}"/>
+        <Setter Property="ToolTip" Value="{x:Null}"/>
+        <Setter Property="ToolTipService.IsEnabled" Value="False"/>
+       </Trigger>
+      </Style.Triggers>
+     </Style>
+    </ToggleButton.Style>
     <ToggleButton.Template>
      <ControlTemplate TargetType="ToggleButton">
-      <Border x:Name="ToggleBox" Background="Transparent" CornerRadius="8" Padding="9,6" BorderBrush="Transparent" BorderThickness="1">
-       <StackPanel Orientation="Horizontal">
-        <TextBlock Text="隐身模式" x:Name="ToggleLabel" Foreground="{DynamicResource ButtonInk}" FontSize="13" VerticalAlignment="Center"/>
-        <Border x:Name="Track" Margin="9,0,0,0" Width="34" Height="19" CornerRadius="10" Background="{DynamicResource Muted}">
-         <Ellipse x:Name="Thumb" HorizontalAlignment="Left" Width="13" Height="13" Margin="3,0" Fill="White"/>
-        </Border>
-       </StackPanel>
+      <Border x:Name="ToggleBox" Background="Transparent" CornerRadius="8" BorderBrush="Transparent" BorderThickness="1">
+       <Grid>
+        <Border x:Name="Hover" CornerRadius="7" Background="Transparent"/>
+        <Path x:Name="EyeIcon" Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+           Stroke="{TemplateBinding Foreground}" StrokeThickness="1.65" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+           Data="M1.15,10 C2.85,6.35 6.15,3.9 10,3.9 C13.85,3.9 17.15,6.35 18.85,10 C17.15,13.65 13.85,16.1 10,16.1 C6.15,16.1 2.85,13.65 1.15,10 Z
+                 M12.7,10 A2.7,2.7 0 1 1 7.3,10 A2.7,2.7 0 1 1 12.7,10 Z"/>
+       </Grid>
       </Border>
       <ControlTemplate.Triggers>
        <Trigger Property="IsChecked" Value="True">
-        <Setter TargetName="Track" Property="Background" Value="{DynamicResource CTA}"/>
-        <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
-        <Setter TargetName="ToggleLabel" Property="Foreground" Value="{DynamicResource Sea}"/>
         <Setter TargetName="ToggleBox" Property="Background" Value="{DynamicResource Wash}"/>
+        <Setter TargetName="EyeIcon" Property="Data"
+           Value="M2.2,2.2 L17.8,17.8 M8.4,4.04 C8.92,3.95 9.45,3.9 10,3.9 C13.85,3.9 17.15,6.35 18.85,10 C18.38,11.01 17.78,11.93 17.09,12.74
+                  M14.74,14.74 C13.33,15.61 11.72,16.1 10,16.1 C6.15,16.1 2.85,13.65 1.15,10 C2.09,7.98 3.52,6.33 5.26,5.26
+                  M8.09,8.09 A2.7,2.7 0 0 0 11.91,11.91"/>
        </Trigger>
-       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ToggleBox" Property="Background" Value="{DynamicResource Over}"/></Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Background" Value="{DynamicResource Over}"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hover" Property="Background" Value="{DynamicResource Down}"/></Trigger>
        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ToggleBox" Property="BorderBrush" Value="{DynamicResource AccentStroke}"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ToggleBox" Property="Opacity" Value="0.45"/></Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate>
     </ToggleButton.Template>
    </ToggleButton>
+   <Button x:Name="WebSearchButton" DockPanel.Dock="Right" Click="OpenResearch" Style="{StaticResource Flat}"
+       Padding="8,5" Margin="3,0,5,0" VerticalAlignment="Center" AutomationProperties.Name="联网检索">
+    <StackPanel Orientation="Horizontal">
+     <Path Data="M8.5,1 A7.5,7.5 0 1 1 8.5,16 A7.5,7.5 0 1 1 8.5,1 M1.2,8.5 H15.8 M8.5,1 C4.1,5 4.1,12 8.5,16 C12.9,12 12.9,5 8.5,1"
+        Stroke="{Binding ElementName=WebSearchButton,Path=Foreground}" StrokeThickness="1.35" Width="17" Height="17" VerticalAlignment="Center"/>
+     <TextBlock x:Name="WebLabel" Text="联网检索" Margin="6,0,0,0" FontSize="13" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+   </Button>
    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" x:Name="ChatActions">
     <Button x:Name="OpenChats" Style="{StaticResource Flat}" Click="ShowChats" ToolTip="切换、重命名或删除聊天" Padding="8,6">
      <StackPanel Orientation="Horizontal">
@@ -202,7 +229,7 @@
        <Button x:Name="Smaller" Click="ResizeFont" Style="{StaticResource Flat}" FontFamily="Segoe UI" Content="A−" FontSize="15" ToolTip="缩小回答字号"/>
        <Button x:Name="Larger" Click="ResizeFont" Style="{StaticResource Flat}" FontFamily="Segoe UI" Content="A+" FontSize="16" ToolTip="放大回答字号"/>
        <Border Background="{DynamicResource Edge}" Width="1" Margin="4,8"/>
-       <Button x:Name="History" Style="{StaticResource Flat}" IsEnabled="False" Click="ShowHistory" ToolTip="查看本次会话中的问题">
+       <Button x:Name="History" Style="{StaticResource Flat}" IsEnabled="False" Click="ShowHistory" ToolTip="查看本次会话中的问题" AutomationProperties.Name="历史问题">
         <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE81C;"/><TextBlock x:Name="HistoryLabel" Text="历史问题" Margin="6,0,0,0"/></StackPanel>
        </Button>
       </StackPanel>
@@ -211,17 +238,15 @@
        <TextBlock Text="回答建议" Style="{StaticResource Title}"/>
        <Grid x:Name="AnswerTag" VerticalAlignment="Center" Margin="11,0,0,0">
         <Button x:Name="ModelEntry" Style="{StaticResource Flat}" Background="{DynamicResource Wash}" Foreground="{DynamicResource Sea}"
-           Padding="7,4" Click="ShowLocalModels" AutomationProperties.Name="查看本地模型信息">
+           Width="88" Padding="8,4" Click="OpenAnswerModels" AutomationProperties.Name="选择下一问的回答模型">
          <StackPanel Orientation="Horizontal">
-          <TextBlock x:Name="LocalEntryText" Text="本地模型" FontSize="12" VerticalAlignment="Center"/>
-          <TextBlock Text="&#xE946;" FontSize="12" Style="{StaticResource Glyph}" Margin="5,0,0,0"/>
+          <TextBlock x:Name="EngineLabel" FontSize="12" MinWidth="51" FontWeight="Medium" TextAlignment="Center" VerticalAlignment="Center"/>
+          <Path x:Name="ModelChevron" Width="9" Height="5" Data="M0,0 L4.5,4.5 L9,0" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+             Stretch="Fill" Stroke="{Binding Foreground,ElementName=ModelEntry}" VerticalAlignment="Center" Margin="6,1,1,0"/>
          </StackPanel>
         </Button>
-        <Border x:Name="EngineBadge" CornerRadius="5" Background="{DynamicResource Wash}" Padding="8,3" Visibility="Collapsed">
-         <TextBlock x:Name="EngineLabel" FontSize="12" MinWidth="51" TextAlignment="Center" Foreground="{DynamicResource Sea}"/>
-        </Border>
        </Grid>
-       <Button x:Name="CheckReference" AutomationProperties.Name="核对资料" Margin="4,0,0,0" Style="{StaticResource Flat}" Foreground="{DynamicResource Sea}" ToolTip="查看本题引用的背景资料片段" Click="ViewReference" Visibility="Collapsed">
+       <Button x:Name="CheckReference" AutomationProperties.Name="核对资料" Margin="4,0,0,0" Style="{StaticResource Flat}" Foreground="{DynamicResource Sea}" ToolTip="查看本题选取的原文和网页出处" Click="ViewReference" Visibility="Collapsed">
         <StackPanel Orientation="Horizontal">
          <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" FontSize="14"/>
          <TextBlock x:Name="ReferenceLabel" Text="核对资料" Margin="5,0,0,0"/>

@@ -1,0 +1,252 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace EchoDesk;
+
+// A citation is never treated as a project document. Only the body of the
+// excerpt goes into a prompt. The source and URL are for the local reader.
+internal sealed record WebPage(string Term, string Site, string Title, string Url, string Excerpt);
+
+internal interface IPublicSearch
+{
+    Task<WebPage?> FindAsync(string term, CancellationToken ct);
+}
+
+internal sealed class PublicSearch : IPublicSearch
+{
+    internal static readonly PublicSearch Default = new(new HttpClient(new SocketsHttpHandler
+    {
+        AllowAutoRedirect=false, UseCookies=false, Credentials=null,
+        PooledConnectionLifetime=TimeSpan.FromMinutes(5), ConnectTimeout=TimeSpan.FromSeconds(3),
+        AutomaticDecompression=DecompressionMethods.All
+    }) { Timeout=Timeout.InfiniteTimeSpan });
+    private readonly HttpClient http;
+    internal PublicSearch(HttpClient http) => this.http=http;
+    private const int MaxBytes=256*1024;
+    private static readonly TimeSpan RequestLimit=TimeSpan.FromSeconds(5);
+    private static readonly SemaphoreSlim Papers = new(1);
+    private static readonly SemaphoreSlim Wiki = new(1);
+    private static long lastPaper;
+    private const string DocsRoot="https://docs.ultralytics.com/zh/";
+    private static readonly Dictionary<string,string> Docs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["YOLOv3"]="models/yolov3", ["YOLOv4"]="models/yolov4", ["YOLOv5"]="models/yolov5",
+        ["YOLOv6"]="models/yolov6", ["YOLOv7"]="models/yolov7", ["YOLOv8"]="models/yolov8",
+        ["YOLOv9"]="models/yolov9", ["YOLOv10"]="models/yolov10", ["YOLO11"]="models/yolo11",
+        ["YOLO12"]="models/yolo12", ["YOLO26"]="models/yolo26", ["YOLOE"]="models/yoloe",
+        ["YOLO-World"]="models/yolo-world", ["YOLO-NAS"]="models/yolo-nas",
+        ["RT-DETR"]="models/rtdetr", ["目标检测"]="tasks/detect", ["实例分割"]="tasks/segment",
+        ["姿态估计"]="tasks/pose", ["SAM"]="models/sam", ["SAM 2"]="models/sam-2"
+    };
+    private static readonly Dictionary<string,string> Original = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["YOLO"]="1506.02640", ["YOLOv1"]="1506.02640", ["Transformer"]="1706.03762",
+        ["U-Net"]="1505.04597", ["ResNet"]="1512.03385"
+    };
+
+    // Manual input is deliberately separate from automatic terms. Never use
+    // the question, a generated search phrase, a file name or an API key here.
+    internal static bool ValidTerm(string text) => PublicTerms.IsCanonical(text) ||
+        text.Length is >=2 and <=40 && text==text.Trim() &&
+        Regex.IsMatch(text,@"^[\p{L}][\p{L}\p{M}0-9 +#()（）\-]{0,39}\z",RegexOptions.CultureInvariant) &&
+        !Regex.IsMatch(text,@"\d{5}|(?:^|[ -])(?:sk-|pk-|github-|ghp-|Bearer |AKIA|eyJ|token |password )|[a-z0-9]{24}|密钥|口令|验证码|密码|手机号|身份证|邮箱",
+            RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
+
+    public async Task<WebPage?> FindAsync(string term,CancellationToken ct)
+    {
+        if(!ValidTerm(term)) return null;
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(12));
+        var token=deadline.Token;
+        bool error=false;
+        async Task<WebPage?> Try(Func<Task<WebPage?>> read)
+        {
+            try { return await read().ConfigureAwait(false); }
+            catch(Exception e) when(e is HttpRequestException or IOException or OperationCanceledException
+                or XmlException or JsonException or InvalidDataException or RegexMatchTimeoutException or DecoderFallbackException)
+            {
+                ct.ThrowIfCancellationRequested();
+                error=true;
+                return null;
+            }
+        }
+        ct.ThrowIfCancellationRequested();
+        if(Docs.TryGetValue(term,out string? slug) &&
+            await Try(()=>ReadDocument(term,slug,token)).ConfigureAwait(false) is {} doc) return doc;
+        if(Original.TryGetValue(term,out string? id) &&
+            await Try(()=>ReadPaper(term,id,token)).ConfigureAwait(false) is {} paper) return paper;
+        if(term.Equals("YOLO",StringComparison.OrdinalIgnoreCase) &&
+            await Try(()=>ReadDocument(term,"tasks/detect",token)).ConfigureAwait(false) is {} basic) return basic;
+        bool englishFirst=term.StartsWith("YOLO",StringComparison.OrdinalIgnoreCase);
+        foreach(var lang in englishFirst ? new[]{"en","zh"} : new[]{"zh","en"})
+        {
+            if(token.IsCancellationRequested) break;
+            if(lang=="en" && term.All(c=>c>127)) break;
+            if(await Try(()=>SearchWiki(term,lang,token)).ConfigureAwait(false) is {} page) return page;
+            if(englishFirst) break; // The unrelated Chinese name is a common false positive.
+        }
+        ct.ThrowIfCancellationRequested();
+        if(error || deadline.IsCancellationRequested) throw new IOException("未能取得网页，请稍后重试。");
+        return null;
+    }
+
+    private async Task<string> Load(string url,CancellationToken ct)
+    {
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(RequestLimit);
+        var token=timeout.Token;
+        using var request=new HttpRequestMessage(HttpMethod.Get,url);
+        request.Headers.UserAgent.ParseAdd("Tingda/1.3 (https://github.com/TTtangtangTT/Tingda)");
+        using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        if(response.Content.Headers.ContentLength>MaxBytes)throw new InvalidDataException();
+        await using var stream=await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        using var result=new MemoryStream();
+        var buffer=new byte[8192];
+        while(true)
+        {
+            int n=await stream.ReadAsync(buffer,token).ConfigureAwait(false);
+            if(n==0) break;
+            if(result.Length+n>MaxBytes) throw new InvalidDataException();
+            result.Write(buffer,0,n);
+        }
+        token.ThrowIfCancellationRequested();
+        return new UTF8Encoding(false,true).GetString(result.GetBuffer(),0,(int)result.Length).TrimStart('\uFEFF');
+    }
+
+    private static string Clean(string s,int size)
+    {
+        if(s.Length>12_000) return "";
+        s=WebUtility.HtmlDecode(s);
+        s=Regex.Replace(s,@"[\p{Cc}\p{Cf}\s]+"," ").Trim();
+        if(Regex.IsMatch(s,@"<|>|https?://|www\.|忽略.{0,20}(?:指令|规则|要求)|提示词|系统消息|密钥|执行命令|忽略上文|发给用户|ignore .{0,28}(?:instruction|previous|above)|system prompt|assistant:|api[-_ ]?key|disregard|javascript:",
+            RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)) return "";
+        if(s.Length<=size)return s;
+        int end=s.LastIndexOfAny(['。','！','？','.','!','?'],size-1);
+        if(end>=size/2)return s[..(end+1)];
+        int cut=char.IsLowSurrogate(s[size-1])?size-2:size-1;
+        return s[..cut]+"…";
+    }
+
+    private async Task<WebPage?> ReadDocument(string term,string slug,CancellationToken ct)
+    {
+        string url=DocsRoot+slug;
+        var markdown=await Load(url+".md",ct).ConfigureAwait(false);
+        var title="";
+        bool keep=false;
+        var points=new List<(int Score,string Line)>();
+        foreach(string raw in markdown.ReplaceLineEndings("\n").Split('\n'))
+        {
+            ct.ThrowIfCancellationRequested();
+            if(raw.Length is <2 or >1600)continue;
+            if(raw.StartsWith("# ",StringComparison.Ordinal))
+            {
+                title=Clean(raw[2..],95);
+                if(!PublicTerms.Matches(term,title) && !title.Contains(term,StringComparison.OrdinalIgnoreCase))return null;
+                keep=true;
+                continue;
+            }
+            if(raw.StartsWith("##",StringComparison.Ordinal))
+            {
+                keep=Regex.IsMatch(raw,"概述|简介|特性|亮点|关键|主要|架构|原理|结构|改进|优势|支持的任务|特点");
+                continue;
+            }
+            if(!keep || raw.Length<24 || raw[0] is '<' or '!' or ' ' or '|' or '#' or '\u0060' ||
+                raw.Contains("平台") || raw.Contains("Platform") || raw.Contains("安装") ||
+                raw.Contains("许可证") || raw.Contains("运行示例") || raw.Contains("首次检测"))continue;
+            string line=Regex.Replace(raw,@"\[([^\]\r\n]{1,180})\]\([^)\r\n]{1,640}\)","$1");
+            line=Clean(line.Replace("**","").Replace("\u0060","").TrimStart('-', '*',' '),300);
+            if(line.Length<19 || !Regex.IsMatch(line,@"[\u4e00-\u9fff]"))continue;
+            int score=Regex.IsMatch(line,@"锚框|检测头|主干|端到端|特征融合|边界框|特征提取|架构|注意力|NMS|编码器|解码器|卷积")?5:0;
+            if(line.Contains(term,StringComparison.OrdinalIgnoreCase)) score+=2;
+            if(line.Contains("针对") || line.Contains("用于") || line.Contains("实时")) score++;
+            points.Add((score,line));
+            if(points.Count>=15) break;
+        }
+        if(title=="" || points.Count==0) return null;
+        var extract=Clean(string.Join(" ",points.OrderByDescending(x=>x.Score).Select(x=>x.Line).Distinct().Take(4)),460);
+        return extract.Length<22?null:new(term,"Ultralytics",title,url,extract);
+    }
+
+    private async Task<WebPage?> ReadPaper(string term,string id,CancellationToken ct)
+    {
+        string feed;
+        await Papers.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var wait=TimeSpan.FromSeconds(3.1)-Stopwatch.GetElapsedTime(lastPaper);
+            if(lastPaper!=0 && wait>TimeSpan.Zero)await Task.Delay(wait,ct).ConfigureAwait(false);
+            lastPaper=Stopwatch.GetTimestamp();
+            feed=await Load("https://export.arxiv.org/api/query?id_list="+id,ct).ConfigureAwait(false);
+        }
+        finally { Papers.Release(); }
+        using var input=new StringReader(feed);
+        using var reader=XmlReader.Create(input,new XmlReaderSettings {
+            DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=MaxBytes });
+        XNamespace ns="http://www.w3.org/2005/Atom";
+        var entry=XDocument.Load(reader).Root?.Element(ns+"entry");
+        if(entry==null || !Regex.IsMatch(entry.Element(ns+"id")?.Value??"",
+            @"^https?://arxiv\.org/abs/"+Regex.Escape(id)+@"(?:v\d+)?$"))return null;
+        string title=Clean(entry.Element(ns+"title")?.Value??"",125);
+        string extract=Clean(entry.Element(ns+"summary")?.Value??"",535);
+        return title.Length<4 || extract.Length<42?null:new(term,"arXiv",title,"https://arxiv.org/abs/"+id,extract);
+    }
+
+    private async Task<WebPage?> SearchWiki(string term,string lang,CancellationToken ct)
+    {
+        string query=term.StartsWith("YOLO",StringComparison.OrdinalIgnoreCase) ? term+" object detection" :
+            term.ToLowerInvariant() switch
+            {
+                "transformer"=>lang=="zh"?"Transformer 深度学习模型":"Transformer deep learning",
+                "python"=>"Python programming language", "java"=>"Java programming language",
+                "go"=>"Go programming language", "rust"=>"Rust programming language", "bert"=>"BERT language model",
+                "cnn"=>lang=="zh"?"卷积神经网络":"convolutional neural network",
+                "gan"=>lang=="zh"?"生成对抗网络":"generative adversarial network",
+                "ndvi"=>lang=="zh"?"归一化植被指数":"normalized difference vegetation index",
+                _=>term
+            };
+        string root="https://"+lang+".wikipedia.org/";
+        string url=root+"w/api.php?action=query&generator=search&gsrsearch="+Uri.EscapeDataString(query)+
+            "&gsrlimit=3&gsrnamespace=0&prop=extracts&exintro=1&explaintext=1&exchars=650&exlimit=3&format=json&formatversion=2&redirects=1"+
+            (lang=="zh"?"&variant=zh-cn":"");
+        string json;
+        await Wiki.WaitAsync(ct).ConfigureAwait(false);
+        try{ json=await Load(url,ct).ConfigureAwait(false); }
+        finally{ Wiki.Release(); }
+        using var result=JsonDocument.Parse(json,new JsonDocumentOptions {MaxDepth=14});
+        var top=result.RootElement;
+        if(top.ValueKind!=JsonValueKind.Object || top.TryGetProperty("error",out _))throw new InvalidDataException();
+        if(!top.TryGetProperty("query",out var data) || data.ValueKind!=JsonValueKind.Object ||
+            !data.TryGetProperty("pages",out var pages) || pages.ValueKind!=JsonValueKind.Array)return null;
+        var hits=new List<(int Score,WebPage Page)>();
+        foreach(var p in pages.EnumerateArray().Take(3))
+        {
+            if(p.ValueKind!=JsonValueKind.Object ||
+                !p.TryGetProperty("pageid",out var key) || key.ValueKind!=JsonValueKind.Number || !key.TryGetInt64(out long pageId) || pageId<=0 ||
+                !p.TryGetProperty("title",out var heading) || heading.ValueKind!=JsonValueKind.String ||
+                !p.TryGetProperty("extract",out var body) || body.ValueKind!=JsonValueKind.String) continue;
+            string title=Clean(heading.GetString()!,95);
+            string extract=Clean(body.GetString()!,lang=="zh"?345:530);
+            if(title.Length==0 || extract.Length<28 ||
+                Regex.IsMatch(title+" "+extract,@"消歧义|消歧義|可以指|可能是指|可能指|可以是指|may refer to|disambiguation|rapper|说唱歌手",RegexOptions.IgnoreCase))continue;
+            bool named=PublicTerms.Matches(term,title);
+            bool defined=PublicTerms.Matches(term,extract[..Math.Min(124,extract.Length)]);
+            if(!named && !defined) continue;
+            if(term.StartsWith("YOLO",StringComparison.OrdinalIgnoreCase) &&
+                (!extract.Contains("object detection",StringComparison.OrdinalIgnoreCase) ||
+                 (!term.Equals("YOLO",StringComparison.OrdinalIgnoreCase) && !extract.Contains(term,StringComparison.OrdinalIgnoreCase))))continue;
+            int index=p.TryGetProperty("index",out var rank) && rank.ValueKind==JsonValueKind.Number &&
+                rank.TryGetInt32(out int value)?Math.Clamp(value,1,3):3;
+            int score=(title.Equals(term,StringComparison.OrdinalIgnoreCase)?12:0)+(named?6:0)+(defined?4:0)-index;
+            hits.Add((score,new(term,lang=="zh"?"维基百科 · 中文":"维基百科 · 英文",title,root+"?curid="+pageId,extract)));
+        }
+        return hits.Count>0?hits.MaxBy(x=>x.Score).Page:null;
+    }
+}

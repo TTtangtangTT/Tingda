@@ -33,7 +33,7 @@ public partial class App
 public partial class MainWindow
 {
     private static void Verify(bool ok, string key) { if (!ok) throw new Exception(key); }
-    private static void Picture(FrameworkElement element, int width, int height, string file)
+    private static void Picture(FrameworkElement element, int width, int height, string file, ContextMenu? popup=null)
     {
         element.Measure(new Size(width, height));
         element.Arrange(new Rect(0, 0, width, height));
@@ -46,6 +46,19 @@ public partial class MainWindow
         }
         bitmap.Render(drawing);
         bitmap.Render(element);
+        if(popup?.PlacementTarget is FrameworkElement anchor)
+        {
+            // Render the actual popup at its placement target without creating
+            // a visible window or capturing anything on the user's desktop.
+            popup.Measure(new Size(popup.MaxWidth,height));
+            popup.Arrange(new Rect(popup.DesiredSize));
+            popup.UpdateLayout();
+            var at=anchor.TranslatePoint(new Point(0,anchor.ActualHeight+popup.VerticalOffset),element);
+            var bounds=new Rect(at,popup.RenderSize);
+            Verify(bounds.Height>100 && bounds.Right<=width && bounds.Bottom<=height,"model menu layout");
+            using(var c=drawing.RenderOpen())c.DrawRectangle(new VisualBrush(popup),null,bounds);
+            bitmap.Render(drawing);
+        }
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = File.Create(file);
@@ -105,6 +118,12 @@ public partial class MainWindow
             while (!predicate()) { if (sw.Elapsed.TotalSeconds > seconds) throw new TimeoutException("Wait " + Status.Text + " " + NoticeText.Text); await Task.Delay(55); }
         }
         void Save(string name, int width = 1054, int height = 705) => Picture(Root,width,height,Out(name+".png"));
+        if(Environment.GetEnvironmentVariable("ECHODESK_WEB_ONLINE")=="1")
+        {
+            await OnlineResearchCheck(folder,log);
+            Close();
+            return;
+        }
         VerifyNotice(folder,log);
         if (Environment.GetEnvironmentVariable("ECHODESK_ABOUT_ONLY")=="1") { Close(); return; }
         await VerifyChats(folder,log);

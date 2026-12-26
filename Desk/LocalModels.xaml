@@ -61,7 +61,7 @@
      <StackPanel>
       <TextBlock x:Name="InstallTitle" FontSize="16" FontWeight="DemiBold" TextWrapping="Wrap"/>
       <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0"
-          Text="用于在本机生成回答和归纳项目资料。模型由 Unsloth 量化，下载自魔搭社区（ModelScope）。下载时不上传语音、问题或密钥。"/>
+          Text="用于在本机生成回答和整理项目概览。模型由 Unsloth 量化，下载自魔搭社区（ModelScope）。下载时不上传语音、问题或密钥。"/>
       <TextBlock x:Name="InstallHint" Style="{StaticResource Caption}" Foreground="{DynamicResource Danger}" Margin="0,4,0,0" Visibility="Collapsed"/>
       <WrapPanel x:Name="InstallActions" Margin="0,4,0,0">
        <Button x:Name="DownloadButton" Content="下载回答模型" Style="{StaticResource Primary}" Padding="13,8"
@@ -88,7 +88,7 @@
      <TextBlock Text="运行配置" Style="{StaticResource Title}" FontSize="16"/>
     </DockPanel>
     <TextBlock x:Name="CpuWarning" Style="{StaticResource Caption}" Visibility="Collapsed" Foreground="{DynamicResource Danger}"
-       Text="本地回答要求 x64 处理器支持 AVX2、FMA 和 BMI2。可在设置中选择外部接口。" Margin="0,4,0,5"/>
+       Text="本地回答要求 x64 处理器支持 AVX2、FMA 和 BMI2。可在「模型设置」中选择 API 模型。" Margin="0,4,0,5"/>
     <ItemsControl x:Name="ConfigList" ItemTemplate="{StaticResource DetailRow}"/>
     <Border x:Name="FileCard" Margin="0,13,0,3" Background="{DynamicResource Soft}" CornerRadius="10" Padding="13,11">
      <StackPanel>

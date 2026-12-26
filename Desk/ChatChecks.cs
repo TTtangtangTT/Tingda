@@ -13,6 +13,10 @@ public partial class MainWindow
 {
     private async Task VerifyChats(string folder,Action<string> log)
     {
+        PublicTermsChecks.Run(log);
+        AnswerServiceStoreChecks.Run(folder,log);
+        VerifyModelSwitch(folder,log);
+        await VerifyResearch(folder,log);
         CapturePrivacyChecks.Run(log);
         await OnlineAnswerChecks.RunAsync(log);
         await ChatArchiveChecks.RunAsync(folder,log);
@@ -106,7 +110,9 @@ public partial class MainWindow
         Notify();
         log("PASS separate questions, retrieval caches, per-chat draft/answer, encrypted restart without key or API authorization");
         Save("chat-min",842,521);
-        Verify(ChatCaption.ActualWidth>70 && ProjectLabel.ActualWidth>68 && StealthToggle.ActualWidth>100,"narrow chat bar");
+        Verify(ChatCaption.ActualWidth>70 && ProjectLabel.ActualWidth>68 && StealthToggle.ActualWidth is >=34 and <=40 &&
+            StealthToggle.ActualHeight>=32 && System.Windows.Automation.AutomationProperties.GetName(StealthToggle)=="隐身模式" &&
+            StealthToggle.ToolTip?.ToString()?.Contains("Ctrl+Shift+H")==true,"narrow chat bar and accessible privacy icon");
         CheckPrivacyView(folder,log);
         await CheckAutomaticSummary(first,second,ct,log);
         var settings=new Preferences(web with {Key=""});
@@ -161,7 +167,8 @@ public partial class MainWindow
         Verify(Topmost && compact && session==null && StealthToggle.IsChecked==true &&
             CapturePrivacy.Check(hwnd,out _) && !protectionLost && HeaderFrame.Visibility==Visibility.Collapsed,"private mode floating without listening");
         ShowMiniLine("未显示的测试转写");
-        Verify(QuestionText.ToolTip==null && MiniLive.ToolTip==null && !ToolTipService.GetIsEnabled(QuestionText) &&
+        Verify(StealthToggle.ToolTip==null && !ToolTipService.GetIsEnabled(StealthToggle) &&
+            QuestionText.ToolTip==null && MiniLive.ToolTip==null && !ToolTipService.GetIsEnabled(QuestionText) &&
             !ToolTipService.GetIsEnabled(Input) && !ToolTipService.GetIsEnabled(MiniLive),"separate tooltip windows disabled");
         var prompt=Questions.Build(AnswerOptions(false) with {Project=null},"如何优化查询？","",null);
         Verify(prompt.System.Contains("第一行") && prompt.System.Contains("第二行"),"structured suggestion format");
@@ -205,6 +212,7 @@ public partial class MainWindow
         Verify(!protectionLost && CapturePrivacy.Check(hwnd,out _) && PrivateSheet.Visibility==Visibility.Collapsed,"manual protection retry");
         SetPrivacy(false);
         Verify(before==(Width,Height,Topmost,compact) && !stealth && !CapturePrivacy.Check(hwnd,out _) &&
+            StealthToggle.ToolTip!=null && ToolTipService.GetIsEnabled(StealthToggle) &&
             ToolTipService.GetIsEnabled(QuestionText) && QuestionText.ToolTip?.ToString()==current?.Question && !StealthToggle.IsChecked.GetValueOrDefault() && !AnswerOptions(false).Structured,"restore full window and clear protection");
         PreviewLook(new Appearance(Mode:"Dark"));
         SetCompact(true);

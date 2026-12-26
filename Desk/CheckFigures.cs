@@ -20,6 +20,38 @@ internal sealed partial class CheckFigures
         value.Normalize(NormalizationForm.FormKC).Replace(",", "").Replace(" ", "").Replace("\t", "").ToLowerInvariant();
     internal CheckFigures(string excerpt) => supplied = Numeric().Matches(excerpt).Select(m => Canonical(m.Value)).ToHashSet();
 
+    // A published benchmark is never a substitute for this project's own
+    // measurement. Check before invoking either model, including on follow-ups.
+    internal static string? MissingProjectResult(string question,string facts)
+    {
+        if(!Regex.IsMatch(question,@"项目|本次|实验|论文|你们?|实测|实际|最终|最后|我们的|测试集|验证集|这次") ||
+           !Regex.IsMatch(question,@"多少|多高|多大|几个点|到几|几帧|具体数值|实际数值") ||
+           Regex.IsMatch(question,@"怎么计算|如何计算|如何定义|举个例子|假如|假设|如果|通常|一般能|预期|设定|多少合适"))return null;
+        var metric=Regex.Match(question,@"准确率|正确率|精确率|精度|召回率|查全率|查准率|识别率|误检率|漏检率|检测率|mAP(?:@?0?[.]?5(?:[0]|:0?[.]?95)?)?|F1(?:分数|得分|值)?|IoU|帧率|FPS|每秒帧数|accuracy|recall|precision",
+            RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        if(!metric.Success)return null;
+        string names=metric.Value.ToLowerInvariant() switch {
+            "准确率" or "正确率" or "accuracy"=>"准确率|正确率|accuracy",
+            "精确率" or "查准率" or "precision"=>"精确率|查准率|precision",
+            "召回率" or "查全率" or "recall"=>"召回率|查全率|recall",
+            "帧率" or "fps" or "每秒帧数"=>"帧率|fps|每秒帧数|帧/秒",
+            var s when s.StartsWith("f1")=>"F1",
+            _=>Regex.Escape(metric.Value)
+        };
+        // Associate a result with the named metric. A sample count, a model
+        // version, or an adjacent recall value is not evidence of accuracy.
+        const string value=@"(?:\d+(?:[.．]\d+)?(?:\s*[%％])?(?![\d.．A-Za-z张个次份年月日])|百分之[零〇一二三四五六七八九十点]+)";
+        string measured=@"(?:"+names+@")(?![\d@A-Za-z])(?:\s|[=:：为约达至有~≈，,|]|实测|测得|最终|平均|达到|可达|结果|分别|大约|提高|提升|稳定在|在|是|最高|最低|超过|等于){0,14}"+value;
+        string before=@"(?:\d+(?:[.．]\d+)?\s*[%％]|百分之[零〇一二三四五六七八九十点]+)\s*的\s*(?:"+names+@")(?![\d@A-Za-z])";
+        if(names.StartsWith("帧率"))before=@"\d+(?:[.．]\d+)?\s*(?:fps|帧/秒|帧每秒)";
+        foreach(string line in Regex.Split(facts,@"[。！？；;，,\r\n]+"))
+        {
+            if(Regex.IsMatch(line,"计划|目标为|预期|争取|假设|尚未|暂未|未提供|基准示例|未记录|没有记录|未测|未验证"))continue;
+            if(Regex.IsMatch(line,measured+"|"+before,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))return null;
+        }
+        return $"当前资料中没有查到项目的实测{metric.Value}，需要核对评估记录后再给出具体数值。";
+    }
+
     // For an open technical question, keep standards, codes and complexity
     // expressions. Only intervene on a claimed measurement with no support.
     private static readonly Regex Reported = new(

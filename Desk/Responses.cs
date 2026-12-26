@@ -64,7 +64,7 @@ public partial class MainWindow
         {
             Notify(demo
                 ? "已转写内置示例。示例只在本机运行，安装本地回答模型后即可试用回答。"
-                : "正在转写。要自动回答，请先获取本地模型，或在设置中接入外部接口。");
+                : "正在转写。要自动回答，请先获取本地模型，或在「模型设置」中接入 API。");
             return null;
         }
         var turn = new Turn(question, source, context, cfg, demo);
@@ -132,6 +132,14 @@ public partial class MainWindow
                 var prompt = config.Project == null ? Questions.Build(config, turn.Question, turn.Context, prior)
                     : await Task.Run(()=>Questions.Build(config, turn.Question, turn.Context, prior),cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
+                if(!turn.Demo && config.Project?.Strict!=true && turn.Scope==options.Scope && currentChat.Reading.Enabled)
+                {
+                    var pages=await currentChat.Reading.ForQuestion(turn.Question,turn.Context,prior,prompt,publicSearch,
+                        session!=null || turn.Source=="会议提问",cancel.Token);
+                    cancel.Token.ThrowIfCancellationRequested();
+                    if(turn.Scope==options.Scope && pages.Length>0)
+                        prompt=ChatResearch.Ground(prompt,pages,turn.Question,config);
+                }
                 if (turn.Revised && !prompt.NoEvidence && prompt.Direct.Length==0)
                     prompt=prompt with { System=prompt.System+"本次问题包含同一人的续说，请结合后面的补充条件整体回答一次。如有改口，以最后明确更正的内容为准。" };
                 if (prompt.NoEvidence)
@@ -244,7 +252,9 @@ public partial class MainWindow
     {
         if (current is not { Reference.Length: > 0 } turn) return;
         if(stealth) { PrivateReference(turn); return; }
-        ReadDialog.Open(this,"核对资料","本题生成时选中的原文，供核对数字和个人经历。以下文件名和位置仅在本机显示。",[turn.Reference]);
+        ReadDialog.Open(this,"核对资料",turn.Reference.Contains(ChatResearch.Marker)?
+            "网页用于解释技术原理。个人分工和项目指标请以原文为准。":
+            "本题生成时选中的原文，供核对数字和个人经历。以下文件名和位置仅在本机显示。",[turn.Reference]);
     }
     private void ShowHistory(object sender, RoutedEventArgs e)
     {

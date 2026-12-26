@@ -25,7 +25,7 @@ public partial class MainWindow
             PreviewLook(new Appearance(Mode:"Light"));
             options = new();
             UpdateOptions();
-            Verify(ModelEntry.Visibility == Visibility.Visible && EngineBadge.Visibility == Visibility.Collapsed &&
+            Verify(ModelEntry.Visibility==Visibility.Visible && EngineLabel.Text==AnswerModelLabel(options,LocalBrain.Installed) &&
                 ModelEntry.ToolTip.ToString()!.Contains(LocalBrain.ModelId), "model entry in local mode");
             Picture(Root,842,521,Shot("model-home-narrow"));
             var cfg = new Preferences(options);
@@ -38,10 +38,10 @@ public partial class MainWindow
             cfg.Close();
             options=remote;
             UpdateOptions();
-            Verify(ModelEntry.Visibility==Visibility.Collapsed && EngineLabel.Text=="外部接口","no misleading local action on remote label");
+            Verify(ModelEntry.Visibility==Visibility.Visible && EngineLabel.Text=="API 模型","API selector in remote mode");
             options=strict;
             UpdateOptions();
-            Verify(ModelEntry.Visibility==Visibility.Collapsed && EngineLabel.Text=="依据原文","strict label");
+            Verify(ModelEntry.Visibility==Visibility.Visible && EngineLabel.Text=="依据原文","strict label");
             options=new();
             UpdateOptions();
 

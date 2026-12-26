@@ -42,7 +42,7 @@ public partial class ProjectWindow : Window
             Placeholder.Text="例如\n论文题目　……\n研究问题　……\n技术路线和选择依据　……\n对照实验、主要结论和局限　……";
         pulse.Tick+=AdvanceWork;
         Closed+=(_,_)=>{closed=true;pulse.Stop();pulse.Tick-=AdvanceWork;job?.Cancel();};
-        ProjectRoot.SizeChanged+=(_,e)=>TopicScroll.MaxHeight=e.NewSize.Height<540?32:64;
+        ProjectRoot.SizeChanged+=(_,e)=>FitOverview(e.NewSize.Height);
         SetLibrary(current.Project,current.AllowProjectApi);
         Strict.Checked+=(_,_)=>UpdatePrivacy();
         Strict.Unchecked+=(_,_)=>UpdatePrivacy();
@@ -58,10 +58,12 @@ public partial class ProjectWindow : Window
         ShareApi.IsEnabled=config.Remote && canUse && job==null;
         if(!canUse || !config.Remote) ShareApi.IsChecked=false;
         Analyze.IsEnabled=canUse && job==null;
-        SummaryNote.Text=strict?"仅在本机查找原文。关闭「仅依据资料回答」后可使用模型归纳。"
-            :config.Remote?"单次归纳需另行确认。可在「查找原文」中清空搜索词，预览将发送的片段。"
-            :"概览仅供核对。提问时会重新查找原文。";
-        Analyze.ToolTip=SummaryNote.Text;
+        string purpose=strict?"当前只摘取原文。关闭「仅依据资料回答」后可用模型整理概览。"
+            :(config.Remote?"单次确认后，外部模型":"本地模型")+
+                "会阅读选出的重点段落，整理目标、方法、分工和结果。提问时还会回查原文。";
+        SummaryNote.Text=strict?purpose:purpose+"应用资料后，可在主窗口点「联网检索」补充技术原理。";
+        Analyze.ToolTip=config.Remote && !strict ? purpose+
+            "\n本次整理需单独确认，不改变后续提问的授权。\n在「查找原文」中清空搜索词并查找，可预览将发送的片段。" : purpose;
         if(strict) PrivacyNote.Text="在本机摘取原文或计算时延差值，不调用模型。";
         else if(!config.Remote) PrivacyNote.Text="优先参考原文，模型可补充通用知识。";
         else if(!HasText) PrivacyNote.Text=$"未应用资料时，提问会发至 {apiHost}。添加资料后可单独授权。";
@@ -69,7 +71,7 @@ public partial class ProjectWindow : Window
         {
             string local=LocalBrain.Installed?"当前由本地模型回答。":"当前在本机摘取原文。";
             PrivacyNote.Text=(AllowApi?"":local+"勾选后，")+
-                $"自动归纳会把原文片段发至 {apiHost}，提问时会发送问题和相关片段，可能收费。";
+                $"提问时会向 {apiHost} 发送问题和相关片段。若无概览，还会发送重点段落整理概览。服务商可能收费。";
         }
         PrivacyNote.SetResourceReference(TextBlock.ForegroundProperty,config.Remote && !strict && (AllowApi || !HasText)?"AlertInk":"Muted");
     }
@@ -125,12 +127,12 @@ public partial class ProjectWindow : Window
     private void RefreshSummary()
     {
         var hasSummary=library?.Summary.Length>0;
-        SummaryTitle.Text=hasSummary?"模型归纳 · 请核对":library==null?"整理项目背景":"自动提取的要点";
+        SummaryTitle.Text=hasSummary?"模型整理 · 请核对":library==null?"整理项目概览":"自动摘取的原文";
         Overview.Text=hasSummary?library!.Summary:library!=null?
             library.Highlights.Length>0?ProjectLibrary.Sources(library.Highlights):"未提取到可用的要点，请检查导入文字。"
-            :"导入项目文件或粘贴补充说明，听答会从资料中提取项目目标、技术方案、个人职责、结果和局限。\n\n提问时按相关性检索原文，生成回答后可点击「核对资料」查看对应片段。";
+            :"导入文件或粘贴补充说明后，这里会先显示资料中的重点段落。\n\n可以直接应用资料并提问。生成回答后，点击「核对资料」可查看本次参考的原文。";
         Overview.ScrollToHome();
-        Analyze.Content=config.Remote?"用 API 归纳":hasSummary?"重新归纳":"本地归纳";
+        Analyze.Content=config.Remote?"用 API 整理":hasSummary?"重新整理":"整理概览";
         ShowTopics();
         QueryHint.Visibility=When(Query.Text.Length==0);
         RefreshControls();
@@ -150,9 +152,15 @@ public partial class ProjectWindow : Window
             TopicButtons.Children.Add(button);
         }
         bool any=TopicButtons.Children.Count!=0;
-        SummaryHint.Visibility=When(!any);
+        FitOverview(ProjectRoot.ActualHeight);
         TopicStrip.Visibility=When(any && ManualPane.Visibility!=Visibility.Visible);
         TopicScroll.ScrollToHome();
+    }
+    private void FitOverview(double height)
+    {
+        bool compact=height<540;
+        TopicScroll.MaxHeight=compact?32:64;
+        SummaryHint.Visibility=When(!compact || TopicButtons.Children.Count==0);
     }
     private void RefreshControls()
     {
@@ -264,12 +272,12 @@ public partial class ProjectWindow : Window
         }
         catch(OperationCanceledException) when(run.IsCancellationRequested)
         {
-            if(!closed) Explain(summary?"归纳已停止，仍可检索已导入的资料。":"操作已取消，资料保持不变。");
+            if(!closed) Explain(summary?"已停止整理概览，仍可查找原文。":"操作已取消，资料保持不变。");
         }
         catch(Exception ex)
         {
             if(!closed) Explain(ex is InvalidDataException or InvalidOperationException or FileNotFoundException or PlatformNotSupportedException
-                ? ex.Message:summary?"归纳未完成，仍可使用原文检索。":"无法处理项目，请检查文件与读写权限。",true);
+                ? ex.Message:summary?"概览未整理完成，仍可查找原文。":"无法处理项目，请检查文件与读写权限。",true);
         }
         finally
         {
@@ -384,9 +392,9 @@ public partial class ProjectWindow : Window
         if(job!=null || Strict.IsChecked==true || !await Run(BuildCurrent) || library is not {Strict:false} original)return;
         if(!config.Remote){await AnalyzeAsync();return;}
         var amount=original.AnalysisEvidence(true).Sum(x=>x.Text.Length);
-        string message=$"本次归纳会向 {apiHost} 发送约 {amount:N0} 字原文片段，可能产生费用。\n\n"+
+        string message=$"本次整理概览会向 {apiHost} 发送约 {amount:N0} 字原文片段，可能产生费用。\n\n"+
             "仅确认这一次，不会更改后续提问的授权。可先取消，在「查找原文」中清空搜索词并查找，预览这些片段。\n\n是否继续？";
-        if(MessageBox.Show(this,message,"用 API 归纳本次资料",MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+        if(MessageBox.Show(this,message,"用 API 整理项目概览",MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
         if(closed || Changed || Strict.IsChecked==true || !ReferenceEquals(original,library))return;
         await Summarize(original,config with {Project=original,AllowProjectApi=true});
     }
@@ -400,14 +408,14 @@ public partial class ProjectWindow : Window
     {
         return Run(async ct=>{
             var count=added>0?$"已导入 {added} 份"+(selected>added?$"，跳过 {selected-added} 份":""):"";
-            BusyStage(request.Remote?$"正在通过 {apiHost} 归纳项目背景…":"正在本机归纳项目背景，可先应用资料。",count);
+            BusyStage(request.Remote?$"正在通过 {apiHost} 整理项目概览…":"正在本机整理项目概览，可先应用资料。",count);
             if(request.Remote) SkipAutomaticAnalysis=true;
             var digest=await original.AnalyzeAsync(brain,request,ct);
             ct.ThrowIfCancellationRequested();
             library=original with {Summary=digest};
             RefreshSummary();
             if(added>0) ImportComplete(added,selected);
-            else Explain("已归纳项目背景。请结合「查找原文」核对数字与本人职责。");
+            else Explain("已整理项目概览。请在「查找原文」中核对数字和个人分工。");
         },true);
     }
     private async void SaveProject(object sender,RoutedEventArgs e)

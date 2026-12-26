@@ -9,14 +9,19 @@ public partial class Preferences : Window
     private CancellationTokenSource? probe;
     private bool closed;
     private string? authority;
-    private const string DefaultNote = "模型设置和密钥仅本次运行有效。切换模型会停止正在生成的回答。";
-    internal Preferences(Options current)
+    private readonly bool web, hadDisk;
+    private bool changed;
+    internal AnswerService? EditedService {get;private set;}
+    internal bool Remember=>RememberApi.IsChecked==true;
+    internal bool Forget {get;private set;}
+    internal Preferences(Options current,AnswerService? service=null,bool preferApi=false,bool? persisted=null,bool hasWeb=false)
     {
         Result=current;
+        web=hasWeb;
+        hadDisk=persisted==true;
         InitializeComponent();
         Height=Math.Min(Height,SystemParameters.WorkArea.Height-8);
         Width=Math.Min(Width,SystemParameters.WorkArea.Width-8);
-        Title="问答设置";
         Shortcuts.ItemsSource=new Dictionary<string,string> {
             ["Ctrl + R"]="开始或停止收听",["Ctrl + J"]="立即断句",
             ["Ctrl + M"]="切换精简窗口",["Ctrl + L"]="定位到提问框",
@@ -27,16 +32,21 @@ public partial class Preferences : Window
         Length.ItemsSource=new[]{"简明 · 约 130 字","展开 · 约 250 字"};
         Length.SelectedIndex=current.Detailed?1:0;
         LocalName.Text=LocalBrain.ModelId+"  ·  "+LocalBrain.Quantization;
-        Provider.ItemsSource=new[]{"本地模型","外部接口"};
-        Provider.SelectedIndex=current.Remote?1:0;
+        Provider.ItemsSource=new[]{"本地模型","API 模型 · 外部接口"};
+        Provider.SelectedIndex=current.Remote || preferApi?1:0;
         RefreshModelTip();
         FlashPreset.Content=OnlineAnswer.DeepSeekFlash;
         ProPreset.Content=OnlineAnswer.DeepSeekPro;
-        Url.Text=current.Endpoint.Length>0?current.Endpoint:"https://api.openai.com/v1/chat/completions";
+        var saved=current.Remote?current:service?.Activate(current)??current;
+        Url.Text=saved.Endpoint.Length>0?saved.Endpoint:"https://api.openai.com/v1/chat/completions";
         authority=Authority(Url.Text);
-        Model.Text=current.Model;
-        if(current.Remote && current.Endpoint.Length>0 && authority!=null) KeyBox.Password=current.Key;
-        Stream.IsChecked=current.Stream;
+        Model.Text=saved.Model;
+        if(saved.Remote && saved.Endpoint.Length>0 && authority!=null) KeyBox.Password=saved.Key;
+        Stream.IsChecked=saved.Stream;
+        RememberApi.IsChecked=persisted??true;
+        ForgetApi.Visibility=service!=null || current.Remote || hadDisk?Visibility.Visible:Visibility.Collapsed;
+        ServiceHint.Text=service==null && !current.Remote?"配置一次 API，随后可在「回答建议」旁切换模型。":
+            (hadDisk?"已保存在本机":"本次运行可用")+"  ·  "+Questions.Limit(saved.Model,32);
         AllowProjectApi.Visibility=current.Project==null ? Visibility.Collapsed : Visibility.Visible;
         AllowProjectApi.IsEnabled=current.Project is {Strict:false};
         AllowProjectApi.IsChecked=current.Remote && AllowProjectApi.IsEnabled && current.AllowProjectApi;
@@ -48,17 +58,28 @@ public partial class Preferences : Window
         };
         KeyBox.PasswordChanged+=(_,_)=>ServiceChanged();
         Model.TextChanged+=(_,_)=>ServiceChanged();
-        Stream.Click+=(_,_)=>RefreshModelOptions();
+        Stream.Click+=(_,_)=>{changed=true;RefreshModelOptions();};
         AllowProjectApi.Checked+=(_,_)=>RefreshPrivacy();
         AllowProjectApi.Unchecked+=(_,_)=>RefreshPrivacy();
         Closed+=(_,_)=>{closed=true;probe?.Cancel();};
         RefreshModelOptions();
         RefreshPrivacy();
     }
-    private void Inform(string text=DefaultNote,string color="Muted")
+    private void Inform(string? text=null,string color="Muted")
     {
-        Detail.Text=text;
+        Detail.Text=text??(Provider.SelectedIndex!=1?"切换模型会停止正在生成的回答，已有概览和原文索引会保留。":
+            Remember?"使用当前 Windows 账户加密保存 API 配置。重启后可直接切换，不保存资料授权。":
+            hadDisk?"仅本次使用。应用后会移除本机保存的 API 配置。":"仅本次使用。退出听答后清除 API 配置。");
         Detail.SetResourceReference(TextBlock.ForegroundProperty,color);
+    }
+    private void ShowApi(object sender,RoutedEventArgs e)=>Provider.SelectedIndex=1;
+    private void RememberChanged(object sender,RoutedEventArgs e){changed=true;RefreshModelOptions();}
+    private void ForgetClick(object sender,RoutedEventArgs e)
+    {
+        if(probe!=null || MessageBox.Show(this,"删除本机保存的 API 配置，并让所有已打开的聊天停止使用 API？项目资料、概览和问答会保留。",
+            "删除 API 配置",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        Forget=true;
+        DialogResult=true;
     }
     private void RefreshModelTip()
     {
@@ -98,6 +119,7 @@ public partial class Preferences : Window
     }
     private void ServiceChanged()
     {
+        changed=true;
         // Sharing is scoped to the current chat, endpoint, account and model.
         AllowProjectApi.IsChecked=false;
         RefreshModelOptions();
@@ -116,7 +138,7 @@ public partial class Preferences : Window
     {
         var project=Result.Project;
         bool allow=project is {Strict:false} && AllowProjectApi.IsChecked==true;
-        Save.Content=Provider.SelectedIndex!=1 ? "应用" : project!=null && !allow ? "保存设置" : "启用外部接口";
+        Save.Content=Provider.SelectedIndex!=1 ? "应用" : project!=null && !allow ? "保存配置" : "应用并使用 API";
         if(project==null)
             PrivacyTip.Text="外部模型会收到问题、必要的转写和上轮问答。语音留在本机。请确认有权分享，服务商可能收费或留存文字。";
         else if(project.Strict)
@@ -124,8 +146,9 @@ public partial class Preferences : Window
         else
             PrivacyTip.Text=(allow ? "将发送" : "未勾选时仅用本地模型，未安装则查找原文。勾选后会发送")+
                 "问题、相关资料、必要的转写和上轮问答"+
-                (string.IsNullOrWhiteSpace(project.Summary) ? "，并发送选取的原文生成概览。" : "。")+
+                "。"+
                 "请确认有权分享，服务商可能收费或留存文字。";
+        if(web && (project==null || allow))PrivacyTip.Text+="相关网页摘录也会随问题发送。";
     }
     private Options? Config()
     {
@@ -167,12 +190,21 @@ public partial class Preferences : Window
     {
         Save.IsEnabled=Provider.IsEnabled=Url.IsEnabled=Model.IsEnabled=KeyBox.IsEnabled=!testing;
         DeepSeekPreset.IsEnabled=DeepSeekModels.IsEnabled=Stream.IsEnabled=!testing;
+        RememberApi.IsEnabled=ForgetApi.IsEnabled=!testing;
         AllowProjectApi.IsEnabled=!testing && Result.Project is {Strict:false};
+    }
+    internal bool PrepareResult()
+    {
+        if(probe!=null || Config() is not { } c)return false;
+        EditedService=c.Remote?AnswerService.From(c):changed?AnswerService.From(c with {Key=KeyBox.Password.Trim()}):null;
+        // Incomplete edits in the hidden API pane must never prevent the
+        // local choice or overwrite a working saved connection.
+        Result=c.Remote?c:c with {Endpoint="",Model="",Key="",AllowProjectApi=false};
+        return true;
     }
     private void Apply(object sender,RoutedEventArgs e)
     {
-        if(probe!=null || Config() is not { } c)return;
-        Result=c;
+        if(!PrepareResult())return;
         DialogResult=true;
     }
 }

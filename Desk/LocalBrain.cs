@@ -89,9 +89,9 @@ internal sealed class LocalBrain : IDisposable
     private void Load(CancellationToken ct)
     {
         if (!CpuSupported)
-            throw new PlatformNotSupportedException("本地回答需要支持 AVX2、FMA、BMI2 的 x64 处理器。可在设置中选择在线回答。");
+            throw new PlatformNotSupportedException("本地回答需要支持 AVX2、FMA、BMI2 的 x64 处理器。可在「模型设置」中选择 API 模型。");
         string model = Path.Combine(DirectoryName, ModelName);
-        if (!File.Exists(model)) throw new FileNotFoundException("还没有本地回答模型。请打开「设置」里的「本地模型信息」，下载模型或选取已有文件。");
+        if (!File.Exists(model)) throw new FileNotFoundException("还没有本地回答模型。请打开「模型设置」里的「本地模型信息」，下载模型或选取已有文件。");
         using var input = new FileStream(model, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan);
         if (input.Length != ModelBytes) throw new InvalidDataException("本地回答模型不完整。请先移出 brain 中的 .gguf 文件，再到「本地模型信息」重新安装。");
         // Validate this fixed artifact before any untrusted bytes reach the native parser.

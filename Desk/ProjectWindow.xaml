@@ -102,12 +102,12 @@
      <Grid x:Name="OverviewPane" Grid.Row="1" Margin="17,14,17,12">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <DockPanel>
-       <Button x:Name="Analyze" DockPanel.Dock="Right" Click="AnalyzeClick" Foreground="{DynamicResource Sea}" FontSize="13" Padding="11,6" Content="模型归纳" Margin="6,0,0,0"/>
+       <Button x:Name="Analyze" DockPanel.Dock="Right" Click="AnalyzeClick" Foreground="{DynamicResource Sea}" FontSize="13" Padding="11,6" Content="整理概览" Margin="6,0,0,0" ToolTipService.ShowOnDisabled="True"/>
        <TextBlock x:Name="SummaryTitle" Text="项目要点" FontSize="16" FontWeight="DemiBold" VerticalAlignment="Center"/>
       </DockPanel>
       <TextBox Grid.Row="1" x:Name="Overview" Style="{StaticResource ReadProject}" Margin="0,11,0,9" AutomationProperties.Name="项目要点"/>
       <Border x:Name="SummaryHint" Grid.Row="2" Background="{DynamicResource Wash}" CornerRadius="8" Padding="12,9">
-       <TextBlock Style="{StaticResource Caption}" x:Name="SummaryNote" FontSize="12.5" Foreground="{DynamicResource Sea}" Text="提问时重新检索原文，概览仅供核对。"/>
+       <TextBlock Style="{StaticResource Caption}" x:Name="SummaryNote" FontSize="12.5" Foreground="{DynamicResource Sea}"/>
       </Border>
      </Grid>
      <DockPanel x:Name="TopicStrip" Grid.Row="2" Margin="16,0,12,10" Visibility="Collapsed">
@@ -197,7 +197,7 @@
     </StackPanel>
     <StackPanel VerticalAlignment="Center">
      <WrapPanel>
-      <CheckBox x:Name="Strict" Content="仅依据资料回答" ToolTip="勾选后在本机摘取相关原文，不调用模型，也不发送资料。"/>
+      <CheckBox x:Name="Strict" Content="仅依据资料回答" ToolTip="勾选后只根据本机资料中的原文作答，不调用回答模型。"/>
       <CheckBox x:Name="ShareApi" Visibility="Collapsed" Content="允许 API 使用当前资料" Margin="18,0,0,0"
           ToolTip="仅对本次聊天中的当前资料生效。修改资料后需重新授权。"/>
      </WrapPanel>

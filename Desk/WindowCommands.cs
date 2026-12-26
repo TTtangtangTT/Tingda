@@ -8,7 +8,7 @@ public partial class MainWindow
 {
     private void EditNotes(object sender, RoutedEventArgs e) => Configure(true);
     private void EditSettings(object sender, RoutedEventArgs e) => Configure(false);
-    private void Configure(bool editNotes,string[]? paths=null)
+    private void Configure(bool editNotes,string[]? paths=null,bool preferApi=false)
     {
         if(stealth || chatBusy || closing) return;
         var before=options;
@@ -24,11 +24,16 @@ public partial class MainWindow
         }
         else
         {
-            var dialog=new Preferences(options){ Owner=this };
+            var dialog=ModelSettings(preferApi);
+            dialog.Owner=this;
             bool apply=dialog.ShowDialog()==true;
             RefreshLocalEntry();
             if(!apply) return;
+            if(dialog.Forget){ForgetAnswerService();return;}
+            RememberConfiguredService(dialog);
             cfg=dialog.Result;
+            skip=cfg.Remote!=options.Remote || cfg.UsesApi!=options.UsesApi ||
+                cfg.Endpoint!=options.Endpoint || cfg.Model!=options.Model || cfg.Key!=options.Key;
         }
         // A background summary can finish while this dialog is open. Preserve
         // it if the user hasn't changed the underlying files and notes.
@@ -79,7 +84,7 @@ public partial class MainWindow
         LookButton.InvalidateMeasure();
         LookLabel.InvalidateMeasure();
         MiniStart.Visibility = ShowWhen(enabled);
-        ReferenceLabel.Visibility = ShowWhen(!enabled && AnswerHeader.ActualWidth>=488);
+        FitAnswerHeader();
         AnswerHeader.Margin = enabled ? new(14, 4, 5, 3) : new(20, 11, 14, 10);
         QuestionFrame.Margin = enabled ? new(10, 1, 10, 1) : new(18, 3, 18, 2);
         QuestionFrame.Padding = enabled ? new(8, 4, 3, 4) : new(14, 11, 7, 12);
@@ -171,6 +176,8 @@ public partial class MainWindow
         if (handle is { IsDisposed:false }) handle.RemoveHook(FollowWindows);
         timer.Stop();
         checkPrivacy.Stop();
+        PauseWeb();
+        answerService=storedService=null;
         confirmation?.TrySetResult(false);
         CancelPreparation();
         audioVersion++;

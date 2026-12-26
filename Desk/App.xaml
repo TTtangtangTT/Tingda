@@ -15,6 +15,33 @@
    <Setter Property="UseLayoutRounding" Value="True"/>
    <Setter Property="Icon" Value="App.ico"/>
   </Style>
+  <Style x:Key="OptionCheck" TargetType="CheckBox">
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="CheckBox">
+     <DockPanel x:Name="Row" Background="Transparent">
+      <Border x:Name="Box" Width="17" Height="17" CornerRadius="5" BorderThickness="1"
+              Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Faint}" Margin="0,0,7,0">
+       <Path x:Name="Tick" Visibility="Hidden" Data="M2,7 L5,10 L12,3" Stroke="White" StrokeLineJoin="Round" StrokeThickness="1.8"
+             StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="14" Height="14"/>
+      </Border>
+      <ContentPresenter VerticalAlignment="Center"/>
+     </DockPanel>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsChecked" Value="True">
+       <Setter TargetName="Box" Property="Background" Value="{DynamicResource CTA}"/>
+       <Setter TargetName="Box" Property="BorderBrush" Value="Transparent"/>
+       <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+      </Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentStroke}"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentStroke}"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Row" Property="Opacity" Value=".6"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
   <Style x:Key="Glyph" TargetType="TextBlock">
    <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
    <Setter Property="FontSize" Value="16"/>

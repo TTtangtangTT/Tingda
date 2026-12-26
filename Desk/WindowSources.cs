@@ -173,6 +173,7 @@ public partial class MainWindow
                     (AppPicker.Selected!.Group.Browser ? "同一浏览器的其他标签页也可能被收听。" : "") :
                 "将收听所选播放设备的全部声音，包括其他应用。") + "不会打开麦克风，也不会保存录音。\n\n" +
                 (options.UsesApi ? "已开启外部接口，问题和相关资料会发送给你配置的模型服务。合并补充后会重新请求，可能额外计费。\n\n" : "") +
+                (currentChat.Reading.IncludeQuestions?"已允许查询提问中匹配的公开技术词，检索站点可见这些词和网络地址。\n\n":"")+
                 "请确认参与者知情同意，且活动规则允许使用辅助工具。";
             if (!await ConfirmListening(detail) || closing || protectionLost || privateStart!=stealth || startChat!=currentChat || startScope!=options.Scope) return;
             consented = true;

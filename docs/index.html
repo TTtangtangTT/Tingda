@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f9ff">
-  <meta name="description" content="听答是一款 Windows 面试与答辩助手。转写会议中的提问，结合简历、论文和项目文档整理回答，回到原文核对。支持本地运行，仅限非商业使用。">
+  <meta name="description" content="听答是一款 Windows 面试与答辩助手。转写会议提问，结合简历、论文和项目文档整理回答，回到原文核对。支持本地运行，也可为当前聊天开启联网检索，查阅公开技术资料。仅限非商业使用。">
   <meta name="referrer" content="no-referrer">
   <meta property="og:title" content="听答 · 面试与答辩助手">
   <meta property="og:description" content="把提问转成文字，从自己的项目资料里找出回答的依据。">
@@ -48,9 +48,9 @@
       <div class="ribbon" aria-hidden="true"></div>
       <div class="wrap lead">
         <div class="intro">
-          <p class="platform"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#window"/></svg> Windows 桌面版<span></span>v1.2.0</p>
+          <p class="platform"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#window"/></svg> Windows 桌面版<span></span>v1.3.0</p>
           <h1 id="headline">面试与答辩助手</h1>
-          <p class="summary">听答把会议提问转成文字，从简历、论文和<span>项目资料</span>中查找原文，整理出一份参考回答。</p>
+          <p class="summary">听答实时转写提问，结合<span>项目资料</span>整理参考回答。遇到技术问题，还可以联网查阅公开资料。</p>
           <div class="actions">
             <a class="button primary" href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#download"/></svg>下载 Windows 版</a>
             <a class="button secondary" href="Tingda-Guide.pdf"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#book"/></svg>使用指南</a>
@@ -85,7 +85,7 @@
         <div class="steps">
           <a href="assets/chats.png" class="step active" data-name="分项目保存和切换聊天">
             <span class="number">01</span><span><strong>新聊天</strong>
-            <span class="explain">一个项目开一个聊天。拖入文件后，听答在本机提取关键词，自动整理项目背景。切换聊天时，资料和问答各自保留。</span></span>
+            <span class="explain">一个项目开一个聊天。拖入简历、论文或项目文档，点「应用资料」就能提问。切换聊天时，资料和问答各自保留。</span></span>
           </a>
           <a href="assets/sources.png" class="step" data-name="查找原文">
             <span class="number">02</span><span><strong>核对原文</strong>
@@ -97,7 +97,7 @@
           </a>
           <a href="assets/private.png" class="step" data-name="隐身模式浮窗示例">
             <span class="number">04</span><span><strong>隐身模式</strong>
-            <span class="explain">打开右上方的开关，回答会分行显示在置顶浮窗里。听答会请求系统排除主窗口，正式共享前请核对预览。</span></span>
+            <span class="explain">点右上角的眼睛图标，切换到置顶小窗。听答会请求系统在共享画面中排除主窗口，正式共享前请核对预览。</span></span>
           </a>
         </div>
       </div>
@@ -111,15 +111,15 @@
     <section id="start" class="how">
       <div class="wrap">
         <div class="kicker">使用方法</div>
-        <div class="how-title"><h2>第一次打开听答</h2><a class="text-link" href="Tingda-Guide.pdf">两页使用指南 <svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#arrow"/></svg></a></div>
+        <div class="how-title"><h2>第一次打开听答</h2><a class="text-link" href="Tingda-Guide.pdf">使用指南 <svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#arrow"/></svg></a></div>
         <ol>
           <li><span>1</span>
             <h3>解压 Windows 版</h3>
-            <p>把<a href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip">下载包</a>完整解压到可写目录，打开「听答 1.2.exe」。请保留旁边的三个文件夹。若提示缺少运行环境，请安装 <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0">.NET 10 桌面运行时 x64</a>。</p>
+            <p>把<a href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip">下载包</a>完整解压到可写目录，打开「听答 1.3.exe」。请保留旁边的三个文件夹。若提示缺少运行环境，请安装 <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0">.NET 10 桌面运行时 x64</a>。</p>
           </li>
           <li><span>2</span>
             <h3>选择回答方式</h3>
-            <p>仅转写、查原文可以直接用。想在本机生成回答，点<a class="open-image" data-name="获取本地回答模型" href="assets/setup.png">「获取模型」</a>下载约 2.50 GB 的模型或选取已有文件。也可在<a class="open-image" data-name="外部接口和资料授权" href="assets/settings.png">「设置」</a>中接入自己的 API。</p>
+            <p>转写和查原文可以直接用。想在本机生成回答，点<a class="open-image" data-name="获取本地回答模型" href="assets/setup.png">「获取模型」</a>下载约 2.50 GB 的模型或选取已有文件。也可在<a class="open-image" data-name="模型设置 · 配置外部接口与资料授权" href="assets/settings.png">「模型设置」</a>中接入自己的 API。</p>
           </li>
           <li><span>3</span>
             <h3>试一段内置音频</h3>
@@ -139,14 +139,39 @@
       <div class="aside"><h2>常见问题</h2></div>
       <div class="answers">
         <details>
+          <summary>资料里只提到 YOLOv8，怎样查它的原理？</summary>
+          <p>点主窗口的<a class="open-image" data-name="联网检索 · 预览技术词和查看网页出处" href="assets/research.png">「联网检索」</a>，先看听答从资料里识别出的公开技术词，再点「开启联网检索」。没找到想查的词，可以在「补充术语」里手动填写。</p>
+          <p>以“YOLOv8 的检测头有什么特点？”为例，看看<a class="open-image" data-name="YOLOv8 检测头 · 本地模型结合公开资料回答" href="assets/web-answer.png">本地模型的实际回答</a>。有合适的网页时，听答会选取相关段落，点「核对资料」可查看出处。个人分工和项目实测结果仍以你提供的原文为准。</p>
+        </details>
+        <details>
+          <summary>联网检索会发送什么？关闭后还会保留吗？</summary>
+          <p>检索默认关闭，只对当前聊天生效。开启后，听答会从资料中选取匹配内置词表的公开术语进行查询。想查问题里新出现的词，需另行勾选「也查询提问中出现的新技术词」。</p>
+          <p>Ultralytics、arXiv 或维基百科可看到查询词或对应页面，以及你的网络地址。检索不会发送文件、语音、整句问题或 API 密钥。手填术语会原样查询，请勿输入个人信息。</p>
+          <p>网页可能暂时无法访问，也可能没有匹配结果。关闭检索会清空当前聊天的网页缓存，历史回答中的引用仍可查看。退出后，听答只在已保存的问答中保留引用片段，重启后需重新开启检索。</p>
+        </details>
+        <details>
+          <summary>“整理概览”会读完整份资料吗？需要等它完成吗？</summary>
+          <p>听答先在本机从资料中选出重点段落，再由模型阅读这些片段，整理项目目标、方法、分工和结果。概览便于你快速核对，资料不会用来训练本地模型。</p>
+          <p>点「应用资料」就能提问，无需等概览完成。听答会根据每个问题回查相关原文。勾选「仅依据资料回答」后，听答只在本机依据原文作答，不调用回答模型，也不联网检索。</p>
+        </details>
+        <details>
+          <summary>从本地模型换到 API，需要重新整理资料吗？</summary>
+          <p>不用。在「回答建议」旁点<a class="open-image" data-name="选择本地模型或 API 模型" href="assets/switch.png">当前模型</a>，选择「本地模型」或「API 模型」。切换从下一问生效，保留原文索引、已有概览和当前聊天的网页缓存，不会重发之前的问题。</p>
+        </details>
+        <details>
           <summary>声音和我的资料会发到哪里？</summary>
-          <p>听答在本机转写电脑播放的声音，不打开麦克风，不保存录音。关键词和索引留在当前聊天，不会发给搜索引擎，也不会用来训练本地模型。</p>
-          <p>启用外部接口后，问题、相关转写和必要的上一轮问答会发给所选服务。添加资料后，需单独允许该服务使用当前聊天的资料，才会发送选取的原文用于归纳和回答。服务商可能收费或保留文字。「用 API 归纳」只确认一次请求。</p>
+          <p>听答在本机转写电脑播放的声音，不打开麦克风，不保存录音。选用 API 回答时，服务商会收到问题、必要的转写和上轮问答。若回答用到了网页，相关摘录也会随问题发送。服务商可能收费或留存文字。</p>
+          <p>聊天中有资料时，需单独授权 API 使用当前资料。应用资料后若尚无概览，听答可发送选出的段落整理概览，提问时会发送相关原文。点「用 API 整理」只确认这一次请求，不改变后续问答的授权。</p>
+        </details>
+        <details>
+          <summary>API 密钥会保存在哪里？如何删除？</summary>
+          <p>「模型设置」中的「在这台电脑上记住 API」默认勾选。应用后，听答用当前 Windows 账户在本机加密保存接口地址、模型、密钥和流式设置。重启后可再次选择该接口，资料授权不会随配置保存。</p>
+          <p>只想本次使用，可取消勾选再应用。点「删除配置」并确认，会删除本机保存的 API 配置，让所有已打开的聊天停止使用该接口，原有资料、概览和问答会保留。</p>
         </details>
         <details>
           <summary>隐身模式能保证别人看不到吗？</summary>
-          <p>不能保证。右上方的「隐身模式」会把听答切换到置顶浮窗，请求 Windows 10 2004 或更高版本在支持的捕获方式中排除主窗口。任务栏、外部摄像头和部分共享方式仍可能显示应用信息。请先检查共享预览，停止共享后再关闭开关。</p>
-          <p>开关不会启动收听，也不会更改资料授权。如果检测到系统保护失效，听答会遮住问答、停止收听，并提示你重试。</p>
+          <p>不能保证。点右上角的眼睛图标或按 Ctrl + Shift + H 切换隐身模式。听答会请求 Windows 10 2004 或更高版本在支持的捕获方式中排除主窗口。任务栏、外部摄像头和部分共享方式仍可能显示应用信息。请先检查共享预览，停止共享后再退出隐身模式。</p>
+          <p>切换隐身模式不会启动收听，也不会更改资料授权。如果检测到系统保护失效，听答会遮住问答、停止收听，并提示你重试。</p>
         </details>
         <details>
           <summary>不同聊天会共用资料吗？怎么保存？</summary>
@@ -162,16 +187,12 @@
           <p><a class="open-image" data-name="文件导入进度" href="assets/import.png">导入时</a>可以点「停止处理」。读取结束后会列出重复、空白等跳过原因。可以另存为 .tingda 项目，下次用同一 Windows 账户打开。</p>
         </details>
         <details>
-          <summary>需要先归纳项目背景，才能结合资料回答吗？</summary>
-          <p>不需要。文件导入后点「应用资料」，听答就会根据每个问题检索相关原文。「用 API 归纳」只生成一份便于阅读的项目概览。即使这一步没有收到回答，已经导入的资料也能继续用。</p>
-        </details>
-        <details>
           <summary>能只收听腾讯会议吗？</summary>
           <p>在 Windows 11 中选「指定应用」，选择腾讯会议。同一软件的多个进程会合在一行。如果通过浏览器开会，其他标签页的声音也可能被转写。使用「播放设备」时，该设备上的其他声音也会进入转写。</p>
         </details>
         <details>
           <summary>没有独立显卡，能在本机回答吗？</summary>
-          <p>可以。听答使用 CPU 运行 Qwen3-4B-Instruct-2507，处理器需支持 AVX2、FMA 和 BMI2。语音转写使用 SenseVoiceSmall。安装好回答模型后，可以断网使用。点<a class="open-image" data-name="本地模型信息" href="assets/models.png">「本地模型」</a>可以查看处理器支持情况并校验文件。</p>
+          <p>可以。听答使用 CPU 运行 Qwen3-4B-Instruct-2507，处理器需支持 AVX2、FMA 和 BMI2。语音转写使用 SenseVoiceSmall。安装好回答模型后，可以断网使用。在「模型设置」中点<a class="open-image" data-name="本地模型信息" href="assets/models.png">「本地模型信息」</a>可以查看处理器支持情况并校验文件。</p>
         </details>
         <details>
           <summary>可以在正式面试或答辩时使用吗？</summary>

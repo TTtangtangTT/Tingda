@@ -40,6 +40,7 @@ public partial class MainWindow
 
     private void CloseFloatingMenus()
     {
+        CloseAnswerModelMenu();
         if(shownTip?.TryGetTarget(out var tip)==true) tip.IsOpen=false;
         shownTip=null;
         ScenePicker.IsDropDownOpen=AutoPicker.IsDropDownOpen=DevicePicker.IsDropDownOpen=false;
@@ -129,8 +130,8 @@ public partial class MainWindow
         ChatCaption.Visibility=ShowWhen(!enable);
         PrivateStart.Visibility=PrivacyState.Visibility=ShowWhen(enable);
         ChatBar.Margin=enable?new(12,9,12,1):compact?new(14,5,10,0):new(20,10,20,0);
-        StealthToggle.ToolTip=enable?null:"置顶精简窗口，并请求 Windows 排除主窗口。请先核对共享预览。 Ctrl+Shift+H";
         UpdateChatBar();
+        WarmWebIfIdle();
         if(current!=null) UpdateAnswer();
         if(enable)
         {
@@ -154,6 +155,7 @@ public partial class MainWindow
     private void ShieldContent(string error)
     {
         protectionLost=true;
+        StopWebWarmup();
         // Once exclusion is lost, ignore already-posted speech as well as
         // buffered audio. Normal Stop keeps its usual finalization behavior.
         audioVersion++;

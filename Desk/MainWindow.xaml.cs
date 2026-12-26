@@ -80,11 +80,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         chats.Add(currentChat);
+        LoadAnswerService();
+        ResumeWeb();
         InitPrivacy();
         RefreshLocalEntry();
         _ = Task.Run(ReadingFonts.List);
         PreviewMouseWheel += ScaleByWheel;
-        AnswerHeader.SizeChanged+=(_,_)=>ReferenceLabel.Visibility=ShowWhen(!compact && AnswerHeader.ActualWidth>=488);
+        AnswerHeader.SizeChanged+=(_,_)=>FitAnswerHeader();
         PreviewLook(look);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
@@ -136,10 +138,7 @@ public partial class MainWindow : Window
             : "批量导入项目文件、简历或论文　Ctrl+B";
         EngineTag();
         UpdateChatBar();
-        Privacy.Text = AnswerOptions(false).Project?.Strict==true ? "本机摘取原文  ·  提问不发送到外部接口  ·  不保存录音" :
-            options.UsesApi ? "语音在本地转写  ·  问题及相关文字会发送至 " + new Uri(options.Endpoint).Host
-            : options.Remote ? "本聊天未授权外部接口  ·  资料和问答仅在本机处理"
-            : "本地处理  ·  不保存录音  ·  回答仅供参考，请遵守会议规则";
+        UpdatePrivacyNote();
         StarterHeading.Text = options.Scene switch
         {
             Scene.Defence => "从一个答辩问题开始",
@@ -183,35 +182,33 @@ public partial class MainWindow : Window
     private void ShowAbout(object sender, RoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
     private void RefreshLocalEntry()
     {
-        bool found = LocalBrain.Installed;
-        LocalEntryText.Text = found ? "本地模型" : "获取模型";
-        ModelEntry.ToolTip = LocalBrain.ModelId + (found ? "  ·  查看本地模型信息" : "  ·  下载或选取已有的回答模型");
-        System.Windows.Automation.AutomationProperties.SetName(ModelEntry,found?"查看本地模型信息":"获取本地回答模型");
+        EngineTag();
         RefreshStarterCaption();
     }
     private void ShowLocalModels(object sender, RoutedEventArgs e)
     {
-        LocalModels.Open(this, options);
-        RefreshLocalEntry();
+        if(!CanChooseAnswerModel) return;
+        CloseAnswerModelMenu();
+        LocalModels.Open(this, AnswerOptions(false) with {Endpoint="",Key="",Model=""});
+        UpdateOptions();
     }
     private void EngineTag()
     {
-        // Use the displayed turn, even after settings change or during a local audio demo.
-        string label = current switch
+        // The selector describes future requests. The source on the question
+        // belongs to the displayed answer, including demos and restored chats.
+        var label=AnswerModelLabel(options,LocalBrain.Installed);
+        if(current is {} turn)
         {
-            { State: "未找到依据" } => "资料检索",
-            { State: var state } when state.StartsWith("填空稿") => "待补充",
-            { Direct: true } or { DirectOnly: true } => "依据原文",
-            null when AnswerOptions(false).Project?.Strict == true => "依据原文",
-            _ => (current?.Remote ?? options.UsesApi) ? "外部接口" : "本地模型"
-        };
-        if (EngineLabel.Text == label) return;
-        bool remote = label == "外部接口", local = label == "本地模型";
-        ModelEntry.Visibility = ShowWhen(local);
-        EngineBadge.Visibility = ShowWhen(!local);
-        EngineLabel.Text = label;
-        LabelInk(EngineLabel, remote ? "AlertInk" : "Sea");
-        EngineBadge.SetResourceReference(Border.BackgroundProperty, remote ? "AlertBackground" : "Wash");
+            string origin=AnswerOrigin(turn);
+            if(Origin.Text!=origin) Origin.Text=origin;
+        }
+        if(EngineLabel.Text==label) return;
+        EngineLabel.Text=label;
+        SetInk(ModelEntry,options.UsesApi?"AlertInk":"Sea");
+        SetBack(ModelEntry,options.UsesApi?"AlertBackground":"Wash");
+        string hint=label=="获取模型"?"获取本地模型或接入 API":$"下一问使用{label}，点击切换回答模型";
+        ModelEntry.ToolTip=$"{hint}\n本地模型 {LocalBrain.ModelId}";
+        System.Windows.Automation.AutomationProperties.SetName(ModelEntry,hint);
     }
     private void AutoChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -229,9 +226,11 @@ public partial class MainWindow : Window
               project.Topics.Words.Length>0 ? "关键词　"+string.Join("、",project.Topics.Words.Take(5)) :
               (project.Files.Length>0?$"已导入 {project.Files.Length} 份文件。":"已添加补充说明。"))+
               (project.Strict?"\n只在本机查找原文。点击「核对资料」查看出处。":
-               selected.UsesApi?"\n本聊天允许向所选接口发送问题和相关片段。":"\n只在本机检索当前聊天的资料，回答可核对出处。")
+               selected.UsesApi?"\n本聊天允许向所选接口发送问题和相关片段。":
+               currentChat.Reading.Enabled?"\n回答会参考匹配的网页。点「核对资料」查看原文和网页出处。":
+               "\n在本机检索原文。点「联网检索」可补充技术原理。")
             : !selected.Remote && !LocalBrain.Installed
-            ? "点上方「获取模型」安装本地回答模型，或在「设置」中接入外部接口。仅转写和查找原文可直接使用。"
+            ? "点上方「获取模型」安装本地回答模型，或在「模型设置」中接入 API。仅转写和查找原文可直接使用。"
             : Policy switch
         {
             AutoMode.Manual => "现在只做转写。想看回答时，点一句转写或输入问题。",
@@ -245,7 +244,7 @@ public partial class MainWindow : Window
     }
     private async Task WarmAsync(Options config)
     {
-        if (warming || isWarm || closing) return;
+        if (warming || isWarm || closing || readingWarmup!=null) return;
         warming = true;
         try
         {

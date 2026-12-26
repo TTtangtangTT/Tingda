@@ -39,6 +39,7 @@ public partial class MainWindow
     }
     private void PrioritizeQuestion()
     {
+        StopWebWarmup();
         // Local generation has a single worker. A live answer must never wait
         // behind a multi-document summary. A remote request is never retried here.
         if(!analyzingLocally) return;
@@ -66,8 +67,9 @@ public partial class MainWindow
         if(currentChat.AutoAttempted || config.Project!.Strict || options.Project.Summary.Length!=0 ||
            (!config.Remote && (active!=null || session!=null || !LocalBrain.Installed))) return;
         currentChat.AutoAttempted=true;
+        StopWebWarmup();
         analyzingLocally=!config.Remote;
-        currentChat.Preparation="正在归纳，可提问";
+        currentChat.Preparation="正在整理概览";
         UpdateChatBar();
         var source=preparation=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         _=BuildSummary(currentChat,config,source);
@@ -94,10 +96,10 @@ public partial class MainWindow
             catch(Exception e)
             {
                 if(!Current()) return;
-                chat.Preparation="归纳未完成";
+                chat.Preparation="概览未完成";
                 var detail=e is InvalidOperationException or InvalidDataException or FileNotFoundException ?
                     e.Message : "可在背景资料中重试。";
-                Notify("项目归纳未完成，仍可检索原文。"+detail);
+                Notify("项目概览未完成，仍可检索原文。"+detail);
             }
             finally
             {
@@ -106,6 +108,7 @@ public partial class MainWindow
                     preparation=null;
                     analyzingLocally=false;
                     UpdateChatBar();
+                    WarmWebIfIdle();
                 }
             }
         }
@@ -117,6 +120,7 @@ public partial class MainWindow
     }
     private void ApplySettings(Options cfg,bool skipAuto=false)
     {
+        cfg=RememberAnswerService(cfg);
         if(cfg.Project==null || cfg.Project.Strict || !cfg.Remote) cfg=cfg with { AllowProjectApi=false };
         bool providerChanged=options.Remote!=cfg.Remote || options.Remote &&
             (options.Endpoint!=cfg.Endpoint || options.Key!=cfg.Key || options.Model!=cfg.Model);
@@ -135,6 +139,7 @@ public partial class MainWindow
         bool newMaterials=!ReferenceEquals(options.Project?.Topics,cfg.Project?.Topics);
         if(providerChanged || outboundChanged || replaced)
         {
+            StopWebWarmup();
             CancelPreparation();
             DropPending();
             generation?.Cancel();
@@ -146,9 +151,12 @@ public partial class MainWindow
         if(skipAuto) currentChat.AutoAttempted=true;
         if(cfg!=options) lastSpoken=null;
         options=cfg;
+        if(options.Project?.Strict==true)currentChat.Reading.Disable();
+        else if(newMaterials)currentChat.Reading.Replace(WebTopics,publicSearch);
         TouchChat();
         UpdateOptions();
         if(current!=null) UpdateAnswer();
         if(options.Project!=null) PrepareChat();
+        WarmWebIfIdle();
     }
 }

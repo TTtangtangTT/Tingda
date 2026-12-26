@@ -96,7 +96,7 @@ public partial class ProjectWindow
         string result=added>0 ? $"导入完成，新增 {added} 份文件" : "处理完成，未新增文件";
         if(skipped!=0) result+=$"，跳过 {skipped} 份";
         if(added>0 && !config.Remote && !LocalBrain.Installed)
-            result+="。可直接查找原文，归纳需先获取本地模型。";
+            result+="。可直接查找原文，整理概览需先获取本地模型。";
         Bar(result,$"{total} / {total}    100%",100,skipped>0);
     }
 }

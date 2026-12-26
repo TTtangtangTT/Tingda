@@ -17,6 +17,7 @@ public partial class MainWindow
         internal readonly List<Turn> Turns=[];
         internal Turn? Selected;
         internal Options Settings=new();
+        internal readonly ChatResearch Reading=new();
         internal AutoMode Mode;
         internal bool Saved, Dirty, AutoAttempted, Named;
         internal long Revision;
@@ -52,12 +53,14 @@ public partial class MainWindow
         {
             string phase=currentChat.Preparation.Length!=0?currentChat.Preparation :
                 AnswerOptions(false).Project?.Strict==true?"仅查原文":
-                library.Summary.Length!=0?"已归纳":"可检索";
-            ProjectLabel.Text=phase+"  ·  "+(options.UsesApi?"外部接口":"本机处理");
+                library.Summary.Length!=0?"概览已就绪":"可检索";
+            ProjectLabel.Text=phase+"  ·  "+(options.UsesApi?"API 模型":"本机回答");
             ProjectStatus.ToolTip=(library.Topics.Words.Length==0?"":string.Join("、",library.Topics.Words)+"\n")+
-                (options.UsesApi?"当前聊天已允许将选取的原文发至 "+new Uri(options.Endpoint).Host:"当前聊天的资料和问题在本机处理。")+
-                "\n查看资料与归纳结果";
+                (options.UsesApi?"当前聊天已允许将选取的原文发至 "+new Uri(options.Endpoint).Host:"当前聊天在本机查找原文、生成回答。")+
+                (currentChat.Reading.Enabled?"\n已开启联网检索，公开术语会用于查询网页。":"")+
+                "\n查看原文与项目概览";
         }
+        RefreshWebBadge();
     }
     private void TouchChat()
     {
@@ -90,6 +93,7 @@ public partial class MainWindow
         {
             CloseFloatingMenus();
             CancelPreparation();
+            PauseWeb();
             RememberCurrent();
             if(active!=null)
             {
@@ -102,6 +106,7 @@ public partial class MainWindow
             currentChat=next;
             if(!chats.Contains(next)) chats.Add(next);
             options=next.Settings;
+            ResumeWeb();
             ScenePicker.SelectedIndex=(int)options.Scene;
             AutoPicker.SelectedIndex=(int)next.Mode;
             foreach(var box in new[]{Input,QuestionText,Output})
@@ -132,7 +137,7 @@ public partial class MainWindow
         if(session!=null) { ChatMessage("停止收听后再切换聊天。"); return; }
         // An unapproved project must not turn on remote answering in a blank chat.
         var blank=options with { Project=null, Scope=0, AllowProjectApi=false, Remote=options.UsesApi };
-        if(!blank.Remote) blank=blank with {Key=""};
+        if(!blank.Remote) blank=blank with {Key="",Endpoint="",Model=""};
         SwitchChat(new Chat {Settings=blank, Mode=Policy});
     }
     private SavedChat Snapshot()
@@ -276,7 +281,7 @@ public partial class MainWindow
             if(!closing && session==null && ChatOverlay.Visibility==Visibility.Visible)
             {
                 SwitchChat(restored);
-                Notify("已在本机恢复聊天。需要外部模型时，请重新设置接口并选择资料权限。");
+                Notify("已在本机恢复聊天。需要使用 API 时，请在「回答建议」旁切换模型并确认资料权限。");
             }
         });
     }
@@ -295,6 +300,7 @@ public partial class MainWindow
             if(old!=null)
             {
                 if(old==currentChat) SwitchChat(chats.Where(c=>c!=old).OrderByDescending(c=>c.Updated).FirstOrDefault()??new Chat());
+                old.Reading.Disable();
                 chats.Remove(old);
             }
             ChatMessage("已删除聊天。");

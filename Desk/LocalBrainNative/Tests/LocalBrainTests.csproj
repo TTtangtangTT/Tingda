@@ -16,6 +16,7 @@
     <Compile Include="../../LocalBrain.cs" Link="LocalBrain.cs" />
     <Compile Include="../../Questions.cs" Link="Questions.cs" />
     <Compile Include="../../LocalTopics.cs" Link="LocalTopics.cs" />
+    <Compile Include="../../PublicTerms.cs" Link="PublicTerms.cs" />
     <Compile Include="../../PhraseTiming.cs" Link="PhraseTiming.cs" />
     <Compile Include="Program.cs.txt" Link="Program.cs" />
   </ItemGroup>

@@ -119,8 +119,8 @@ h2 { font-size: clamp(29px, 2.7vw, 39px); letter-spacing: -.017em; line-height: 
 .how li > span { display: grid; width: 30px; height: 30px; background: #e1ebff; place-items: center; color: #1251dc; font-weight: 650; border-radius: 9px; }
 .how h3 { margin: 16px 0 10px; font-size: 20px; font-weight: 630; letter-spacing: -.025em; }
 .how p, .answers p, .license p { color: var(--copy); font-size: 15.5px; line-height: 1.88; text-wrap: pretty; }
-.how p a { color: #1755d9; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #a3beff; }
-.how p a:hover { text-decoration-color: var(--blue); }
+.how p a, .answers p a { color: #1755d9; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #a3beff; }
+.how p a:hover, .answers p a:hover { text-decoration-color: var(--blue); }
 .questions { align-items: start; }
 .answers { border-top: 1px solid var(--line); }
 details { border-bottom: 1px solid var(--line); }
