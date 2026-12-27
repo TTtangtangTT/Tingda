@@ -22,8 +22,8 @@ internal sealed class LocalTopics
         StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<(string Query, bool Remote, bool Strict),Evidence[]> ready = new();
     internal readonly string[] Words;
-    // Only catalog entries can become automatic web queries. In particular,
-    // the local keyword list above can include names from a CV.
+    // Catalog matches are one source of candidate terms. Words may contain
+    // names from a CV and must never be used to construct a web request.
     internal readonly string[] Public;
 
     internal LocalTopics(ProjectDocument[] files, string notes, Evidence[] highlights, CancellationToken ct)
@@ -79,7 +79,7 @@ internal sealed class LocalTopics
             if(best.Count==8) break;
         }
         Words=best.ToArray();
-        Public=PublicTerms.Extract(files.SelectMany(f=>f.Parts.Select(p=>p.Text)).Prepend(notes),6,ct);
+        Public=PublicTerms.Extract(files.SelectMany(f=>f.Parts.Select(p=>p.Text)).Prepend(notes),12,ct);
     }
 
     internal string[] Samples(Scene scene) =>

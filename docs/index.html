@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f9ff">
-  <meta name="description" content="听答是一款 Windows 面试与答辩助手。转写会议提问，结合简历、论文和项目文档整理回答，回到原文核对。支持本地运行，也可为当前聊天开启联网检索，查阅公开技术资料。仅限非商业使用。">
+  <meta name="description" content="听答是一款 Windows 面试与答辩助手。实时转写会议提问，结合简历、论文和项目文档整理回答，回到原文核对。支持本地运行，也可在项目资料中开启联网分析，自动查阅文档里没讲清的技术概念。仅限非商业使用。">
   <meta name="referrer" content="no-referrer">
   <meta property="og:title" content="听答 · 面试与答辩助手">
   <meta property="og:description" content="把提问转成文字，从自己的项目资料里找出回答的依据。">
@@ -48,9 +48,9 @@
       <div class="ribbon" aria-hidden="true"></div>
       <div class="wrap lead">
         <div class="intro">
-          <p class="platform"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#window"/></svg> Windows 桌面版<span></span>v1.3.0</p>
+          <p class="platform"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#window"/></svg> Windows 桌面版<span></span>v1.4.0</p>
           <h1 id="headline">面试与答辩助手</h1>
-          <p class="summary">听答实时转写提问，结合<span>项目资料</span>整理参考回答。遇到技术问题，还可以联网查阅公开资料。</p>
+          <p class="summary">听答实时转写提问，结合<span>项目资料</span>整理参考回答。文档里没讲清的技术原理，可提前联网查阅。</p>
           <div class="actions">
             <a class="button primary" href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#download"/></svg>下载 Windows 版</a>
             <a class="button secondary" href="Tingda-Guide.pdf"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#book"/></svg>使用指南</a>
@@ -115,7 +115,7 @@
         <ol>
           <li><span>1</span>
             <h3>解压 Windows 版</h3>
-            <p>把<a href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip">下载包</a>完整解压到可写目录，打开「听答 1.3.exe」。请保留旁边的三个文件夹。若提示缺少运行环境，请安装 <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0">.NET 10 桌面运行时 x64</a>。</p>
+            <p>把<a href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip">下载包</a>完整解压到可写目录，打开「听答 1.4.exe」。请保留旁边的三个文件夹。若提示缺少运行环境，请安装 <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0">.NET 10 桌面运行时 x64</a>。</p>
           </li>
           <li><span>2</span>
             <h3>选择回答方式</h3>
@@ -140,19 +140,19 @@
       <div class="answers">
         <details>
           <summary>资料里只提到 YOLOv8，怎样查它的原理？</summary>
-          <p>点主窗口的<a class="open-image" data-name="联网检索 · 预览技术词和查看网页出处" href="assets/research.png">「联网检索」</a>，先看听答从资料里识别出的公开技术词，再点「开启联网检索」。没找到想查的词，可以在「补充术语」里手动填写。</p>
-          <p>以“YOLOv8 的检测头有什么特点？”为例，看看<a class="open-image" data-name="YOLOv8 检测头 · 本地模型结合公开资料回答" href="assets/web-answer.png">本地模型的实际回答</a>。有合适的网页时，听答会选取相关段落，点「核对资料」可查看出处。个人分工和项目实测结果仍以你提供的原文为准。</p>
+          <p>按 Ctrl + B 打开「项目资料」，在导入前或导入后勾选<a class="open-image" data-name="联网分析 · 查看技术概念和网页出处" href="assets/research.png">「联网分析」</a>。听答会从原文中找出没讲清的技术原理，每次最多补查 8 个概念。点旁边的进度或结果，可以展开查看摘录和出处。没查到时可点「重试未完成项」。</p>
+          <p>点「应用资料」后，试着问“YOLOv8 的检测头有什么特点？”，看看<a class="open-image" data-name="YOLOv8 检测头 · 本地模型结合公开资料回答" href="assets/web-answer.png">本地模型的实际回答</a>。提问和追问时，听答会从已查到的网页里选取相关片段，不会发起新查询。点「核对资料」可查看引用。个人分工和项目实测结果仍以原文为准。</p>
         </details>
         <details>
-          <summary>联网检索会发送什么？关闭后还会保留吗？</summary>
-          <p>检索默认关闭，只对当前聊天生效。开启后，听答会从资料中选取匹配内置词表的公开术语进行查询。想查问题里新出现的词，需另行勾选「也查询提问中出现的新技术词」。</p>
-          <p>Ultralytics、arXiv 或维基百科可看到查询词或对应页面，以及你的网络地址。检索不会发送文件、语音、整句问题或 API 密钥。手填术语会原样查询，请勿输入个人信息。</p>
-          <p>网页可能暂时无法访问，也可能没有匹配结果。关闭检索会清空当前聊天的网页缓存，历史回答中的引用仍可查看。退出后，听答只在已保存的问答中保留引用片段，重启后需重新开启检索。</p>
+          <summary>联网分析会发送什么？关闭后还会保留吗？</summary>
+          <p>每个聊天默认关闭。勾选后，已有资料或新导入的资料都可能在点击「应用资料」之前开始查询。自动筛选可能把内部名称误当成公开术语，涉及保密内容时请保持关闭。</p>
+          <p>Ultralytics、arXiv、维基百科和 Crossref 可看到所查的短术语或对应页面，以及你的 IP 地址。听答不会向这些检索站点发送文件、上下文段落、录音、整句问题或 API 密钥。使用外部模型处理资料需要单独授权。</p>
+          <p>取消勾选后点「应用资料」，会清空当前聊天的网页缓存。历史回答中的引用仍可查看。重新打开已保存的聊天时，如需联网分析，请再次勾选。</p>
         </details>
         <details>
           <summary>“整理概览”会读完整份资料吗？需要等它完成吗？</summary>
           <p>听答先在本机从资料中选出重点段落，再由模型阅读这些片段，整理项目目标、方法、分工和结果。概览便于你快速核对，资料不会用来训练本地模型。</p>
-          <p>点「应用资料」就能提问，无需等概览完成。听答会根据每个问题回查相关原文。勾选「仅依据资料回答」后，听答只在本机依据原文作答，不调用回答模型，也不联网检索。</p>
+          <p>点「应用资料」就能提问，无需等概览或联网分析完成。听答会根据问题回查相关原文。勾选「仅依据资料回答」会关闭联网分析，问答只查本机原文，不调用回答模型。</p>
         </details>
         <details>
           <summary>从本地模型换到 API，需要重新整理资料吗？</summary>
@@ -161,7 +161,8 @@
         <details>
           <summary>声音和我的资料会发到哪里？</summary>
           <p>听答在本机转写电脑播放的声音，不打开麦克风，不保存录音。选用 API 回答时，服务商会收到问题、必要的转写和上轮问答。若回答用到了网页，相关摘录也会随问题发送。服务商可能收费或留存文字。</p>
-          <p>聊天中有资料时，需单独授权 API 使用当前资料。应用资料后若尚无概览，听答可发送选出的段落整理概览，提问时会发送相关原文。点「用 API 整理」只确认这一次请求，不改变后续问答的授权。</p>
+          <p>聊天中有资料时，需单独授权 API 使用当前资料。授权后，听答可发送重点段落整理概览，提问时发送相关原文。点「用 API 整理」只确认这一次请求，不改变后续问答的授权。</p>
+          <p>若未安装本地模型，同时勾选「联网分析」和「允许 API 使用当前资料」，点「应用资料」后会把候选概念和重点片段发给该服务。需要自动整理概览时，会在同一次请求中完成。服务商可能收费。</p>
         </details>
         <details>
           <summary>API 密钥会保存在哪里？如何删除？</summary>

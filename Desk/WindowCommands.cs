@@ -13,14 +13,17 @@ public partial class MainWindow
         if(stealth || chatBusy || closing) return;
         var before=options;
         Options cfg;
+        ChatResearch? analysis=null;
         bool skip=false;
         if(editNotes)
         {
-            var dialog=new ProjectWindow(options,brain,()=>session==null && active==null && !closing && preparation==null){Owner=this};
+            var dialog=ProjectEditor();
+            dialog.Owner=this;
             if(paths!=null) dialog.Loaded+=async (_,_)=>await dialog.AddAsync(paths);
             if(dialog.ShowDialog()!=true) return;
             cfg=options with { Project=dialog.Result, AllowProjectApi=dialog.AllowApi };
             skip=dialog.SkipAutomaticAnalysis;
+            analysis=dialog.TakeResearch(cfg);
         }
         else
         {
@@ -49,7 +52,7 @@ public partial class MainWindow
             if(MessageBox.Show(this,prompt,"选择回答模型",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)
                 cfg=cfg with {Remote=false,Key=""};
         }
-        ApplySettings(cfg,skip);
+        ApplySettings(cfg,skip,analysis);
     }
     private void PinClick(object sender, RoutedEventArgs e)
     {

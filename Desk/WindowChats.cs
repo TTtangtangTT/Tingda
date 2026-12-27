@@ -17,7 +17,7 @@ public partial class MainWindow
         internal readonly List<Turn> Turns=[];
         internal Turn? Selected;
         internal Options Settings=new();
-        internal readonly ChatResearch Reading=new();
+        internal ChatResearch Reading=new();
         internal AutoMode Mode;
         internal bool Saved, Dirty, AutoAttempted, Named;
         internal long Revision;
@@ -54,13 +54,15 @@ public partial class MainWindow
             string phase=currentChat.Preparation.Length!=0?currentChat.Preparation :
                 AnswerOptions(false).Project?.Strict==true?"仅查原文":
                 library.Summary.Length!=0?"概览已就绪":"可检索";
-            ProjectLabel.Text=phase+"  ·  "+(options.UsesApi?"API 模型":"本机回答");
+            var reading=currentChat.Reading;
+            string web=!reading.Enabled?"":reading.Busy || reading.Interrupted?reading.Status:
+                reading.Ready>0?$"补充 {reading.Ready} 条":reading.Missing>0?"未查到出处":"分析完成";
+            ProjectLabel.Text=phase+(web==""?"":"  ·  "+web)+"  ·  "+(options.UsesApi?"API 模型":"本机回答");
             ProjectStatus.ToolTip=(library.Topics.Words.Length==0?"":string.Join("、",library.Topics.Words)+"\n")+
                 (options.UsesApi?"当前聊天已允许将选取的原文发至 "+new Uri(options.Endpoint).Host:"当前聊天在本机查找原文、生成回答。")+
-                (currentChat.Reading.Enabled?"\n已开启联网检索，公开术语会用于查询网页。":"")+
+                (reading.Enabled?"\n"+reading.Status+"。提问只使用已查到的资料，不再发起网页检索。":"")+
                 "\n查看原文与项目概览";
         }
-        RefreshWebBadge();
     }
     private void TouchChat()
     {

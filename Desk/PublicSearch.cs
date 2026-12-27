@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -19,7 +18,7 @@ internal interface IPublicSearch
     Task<WebPage?> FindAsync(string term, CancellationToken ct);
 }
 
-internal sealed class PublicSearch : IPublicSearch
+internal sealed partial class PublicSearch : IPublicSearch
 {
     internal static readonly PublicSearch Default = new(new HttpClient(new SocketsHttpHandler
     {
@@ -31,9 +30,7 @@ internal sealed class PublicSearch : IPublicSearch
     internal PublicSearch(HttpClient http) => this.http=http;
     private const int MaxBytes=256*1024;
     private static readonly TimeSpan RequestLimit=TimeSpan.FromSeconds(5);
-    private static readonly SemaphoreSlim Papers = new(1);
-    private static readonly SemaphoreSlim Wiki = new(1);
-    private static long lastPaper;
+    private static readonly SourceGate Papers = new(3.1), Crossref = new(1.1), Wiki = new(0);
     private const string DocsRoot="https://docs.ultralytics.com/zh/";
     private static readonly Dictionary<string,string> Docs = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -63,11 +60,12 @@ internal sealed class PublicSearch : IPublicSearch
     {
         if(!ValidTerm(term)) return null;
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(12));
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
         var token=deadline.Token;
         bool error=false;
         async Task<WebPage?> Try(Func<Task<WebPage?>> read)
         {
+            if(token.IsCancellationRequested)return null;
             try { return await read().ConfigureAwait(false); }
             catch(Exception e) when(e is HttpRequestException or IOException or OperationCanceledException
                 or XmlException or JsonException or InvalidDataException or RegexMatchTimeoutException or DecoderFallbackException)
@@ -84,27 +82,38 @@ internal sealed class PublicSearch : IPublicSearch
             await Try(()=>ReadPaper(term,id,token)).ConfigureAwait(false) is {} paper) return paper;
         if(term.Equals("YOLO",StringComparison.OrdinalIgnoreCase) &&
             await Try(()=>ReadDocument(term,"tasks/detect",token)).ConfigureAwait(false) is {} basic) return basic;
+        // A new research model often has an original paper before it has an
+        // encyclopedia entry. Known products still prefer their documentation.
+        string lookup=EnglishTerm(term);
+        bool latin=lookup.Any(char.IsAsciiLetter);
+        bool academicFirst=latin && !PublicTerms.IsCanonical(term) && IsModelName(lookup);
+        if(academicFirst && await Try(()=>SearchPapers(term,lookup,token)).ConfigureAwait(false) is {} original)
+            return original;
         bool englishFirst=term.StartsWith("YOLO",StringComparison.OrdinalIgnoreCase);
         foreach(var lang in englishFirst ? new[]{"en","zh"} : new[]{"zh","en"})
         {
             if(token.IsCancellationRequested) break;
-            if(lang=="en" && term.All(c=>c>127)) break;
-            if(await Try(()=>SearchWiki(term,lang,token)).ConfigureAwait(false) is {} page) return page;
+            if(lang=="en" && !latin) break;
+            if(await Try(()=>SearchWiki(term,lang=="en"?lookup:term,lang,token)).ConfigureAwait(false) is {} page) return page;
             if(englishFirst) break; // The unrelated Chinese name is a common false positive.
         }
+        if(!academicFirst && latin && !Original.ContainsKey(term) &&
+            await Try(()=>SearchPapers(term,lookup,token)).ConfigureAwait(false) is {} paperHit) return paperHit;
+        if(await Try(()=>SearchCrossref(term,lookup,token)).ConfigureAwait(false) is {} journal) return journal;
         ct.ThrowIfCancellationRequested();
         if(error || deadline.IsCancellationRequested) throw new IOException("未能取得网页，请稍后重试。");
         return null;
     }
 
-    private async Task<string> Load(string url,CancellationToken ct)
+    private async Task<string> Load(string url,CancellationToken ct,SourceGate? source=null)
     {
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(RequestLimit);
+        timeout.CancelAfter(source==Wiki?TimeSpan.FromSeconds(2.4):RequestLimit);
         var token=timeout.Token;
         using var request=new HttpRequestMessage(HttpMethod.Get,url);
-        request.Headers.UserAgent.ParseAdd("Tingda/1.3 (https://github.com/TTtangtangTT/Tingda)");
+        request.Headers.UserAgent.ParseAdd("Tingda/1.4 (https://github.com/TTtangtangTT/Tingda)");
         using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
+        if((int)response.StatusCode is 429 or 503) source?.BackOff(response.Headers.RetryAfter);
         response.EnsureSuccessStatusCode();
         if(response.Content.Headers.ContentLength>MaxBytes)throw new InvalidDataException();
         await using var stream=await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
@@ -177,21 +186,9 @@ internal sealed class PublicSearch : IPublicSearch
 
     private async Task<WebPage?> ReadPaper(string term,string id,CancellationToken ct)
     {
-        string feed;
-        await Papers.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            var wait=TimeSpan.FromSeconds(3.1)-Stopwatch.GetElapsedTime(lastPaper);
-            if(lastPaper!=0 && wait>TimeSpan.Zero)await Task.Delay(wait,ct).ConfigureAwait(false);
-            lastPaper=Stopwatch.GetTimestamp();
-            feed=await Load("https://export.arxiv.org/api/query?id_list="+id,ct).ConfigureAwait(false);
-        }
-        finally { Papers.Release(); }
-        using var input=new StringReader(feed);
-        using var reader=XmlReader.Create(input,new XmlReaderSettings {
-            DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=MaxBytes });
+        var feed=await Papers.Read(this,"https://export.arxiv.org/api/query?id_list="+id,ct).ConfigureAwait(false);
         XNamespace ns="http://www.w3.org/2005/Atom";
-        var entry=XDocument.Load(reader).Root?.Element(ns+"entry");
+        var entry=PaperFeed(feed).Element(ns+"entry");
         if(entry==null || !Regex.IsMatch(entry.Element(ns+"id")?.Value??"",
             @"^https?://arxiv\.org/abs/"+Regex.Escape(id)+@"(?:v\d+)?$"))return null;
         string title=Clean(entry.Element(ns+"title")?.Value??"",125);
@@ -199,7 +196,7 @@ internal sealed class PublicSearch : IPublicSearch
         return title.Length<4 || extract.Length<42?null:new(term,"arXiv",title,"https://arxiv.org/abs/"+id,extract);
     }
 
-    private async Task<WebPage?> SearchWiki(string term,string lang,CancellationToken ct)
+    private async Task<WebPage?> SearchWiki(string term,string lookup,string lang,CancellationToken ct)
     {
         string query=term.StartsWith("YOLO",StringComparison.OrdinalIgnoreCase) ? term+" object detection" :
             term.ToLowerInvariant() switch
@@ -210,16 +207,13 @@ internal sealed class PublicSearch : IPublicSearch
                 "cnn"=>lang=="zh"?"卷积神经网络":"convolutional neural network",
                 "gan"=>lang=="zh"?"生成对抗网络":"generative adversarial network",
                 "ndvi"=>lang=="zh"?"归一化植被指数":"normalized difference vegetation index",
-                _=>term
+                _=>lookup
             };
         string root="https://"+lang+".wikipedia.org/";
         string url=root+"w/api.php?action=query&generator=search&gsrsearch="+Uri.EscapeDataString(query)+
             "&gsrlimit=3&gsrnamespace=0&prop=extracts&exintro=1&explaintext=1&exchars=650&exlimit=3&format=json&formatversion=2&redirects=1"+
             (lang=="zh"?"&variant=zh-cn":"");
-        string json;
-        await Wiki.WaitAsync(ct).ConfigureAwait(false);
-        try{ json=await Load(url,ct).ConfigureAwait(false); }
-        finally{ Wiki.Release(); }
+        var json=await Wiki.Read(this,url,ct).ConfigureAwait(false);
         using var result=JsonDocument.Parse(json,new JsonDocumentOptions {MaxDepth=14});
         var top=result.RootElement;
         if(top.ValueKind!=JsonValueKind.Object || top.TryGetProperty("error",out _))throw new InvalidDataException();
@@ -236,9 +230,17 @@ internal sealed class PublicSearch : IPublicSearch
             string extract=Clean(body.GetString()!,lang=="zh"?345:530);
             if(title.Length==0 || extract.Length<28 ||
                 Regex.IsMatch(title+" "+extract,@"消歧义|消歧義|可以指|可能是指|可能指|可以是指|may refer to|disambiguation|rapper|说唱歌手",RegexOptions.IgnoreCase))continue;
-            bool named=PublicTerms.Matches(term,title);
-            bool defined=PublicTerms.Matches(term,extract[..Math.Min(124,extract.Length)]);
+            var intro=extract[..Math.Min(124,extract.Length)];
+            bool named=PublicTerms.Matches(term,title) || (lookup!=term && PublicTerms.Matches(lookup,title));
+            bool defined=PublicTerms.Matches(term,intro) || (lookup!=term && PublicTerms.Matches(lookup,intro));
             if(!named && !defined) continue;
+            // A model name may also be an animal, a performer or a film.
+            // Keep looking if the lead describes only the unrelated sense.
+            var subject=title+" "+intro;
+            if(Regex.IsMatch(subject,@"\b(?:snake|species|genus|singer|actor|musician|album|film|footballer|fictional character)\b|蛇属|毒蛇|物种|动物属|歌手|演员|电影|音乐专辑|足球运动员",
+                    RegexOptions.IgnoreCase|RegexOptions.CultureInvariant) &&
+               !Regex.IsMatch(subject,@"\b(?:model|network|software|framework|algorithm|programming|architecture|computing|learning|protocol)\b|模型|网络|软件|框架|算法|编程|架构|学习|协议",
+                    RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)) continue;
             if(term.StartsWith("YOLO",StringComparison.OrdinalIgnoreCase) &&
                 (!extract.Contains("object detection",StringComparison.OrdinalIgnoreCase) ||
                  (!term.Equals("YOLO",StringComparison.OrdinalIgnoreCase) && !extract.Contains(term,StringComparison.OrdinalIgnoreCase))))continue;

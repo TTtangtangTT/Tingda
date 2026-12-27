@@ -227,8 +227,8 @@ public partial class MainWindow : Window
               (project.Files.Length>0?$"已导入 {project.Files.Length} 份文件。":"已添加补充说明。"))+
               (project.Strict?"\n只在本机查找原文。点击「核对资料」查看出处。":
                selected.UsesApi?"\n本聊天允许向所选接口发送问题和相关片段。":
-               currentChat.Reading.Enabled?"\n回答会参考匹配的网页。点「核对资料」查看原文和网页出处。":
-               "\n在本机检索原文。点「联网检索」可补充技术原理。")
+               currentChat.Reading.Enabled?"\n提问时使用已查到的资料。点「核对资料」查看原文和网页出处。":
+               "\n在本机查找原文。可在「项目资料」中勾选「联网分析」。")
             : !selected.Remote && !LocalBrain.Installed
             ? "点上方「获取模型」安装本地回答模型，或在「模型设置」中接入 API。仅转写和查找原文可直接使用。"
             : Policy switch

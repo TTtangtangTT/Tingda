@@ -95,14 +95,6 @@
      </ControlTemplate>
     </ToggleButton.Template>
    </ToggleButton>
-   <Button x:Name="WebSearchButton" DockPanel.Dock="Right" Click="OpenResearch" Style="{StaticResource Flat}"
-       Padding="8,5" Margin="3,0,5,0" VerticalAlignment="Center" AutomationProperties.Name="联网检索">
-    <StackPanel Orientation="Horizontal">
-     <Path Data="M8.5,1 A7.5,7.5 0 1 1 8.5,16 A7.5,7.5 0 1 1 8.5,1 M1.2,8.5 H15.8 M8.5,1 C4.1,5 4.1,12 8.5,16 C12.9,12 12.9,5 8.5,1"
-        Stroke="{Binding ElementName=WebSearchButton,Path=Foreground}" StrokeThickness="1.35" Width="17" Height="17" VerticalAlignment="Center"/>
-     <TextBlock x:Name="WebLabel" Text="联网检索" Margin="6,0,0,0" FontSize="13" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-    </StackPanel>
-   </Button>
    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" x:Name="ChatActions">
     <Button x:Name="OpenChats" Style="{StaticResource Flat}" Click="ShowChats" ToolTip="切换、重命名或删除聊天" Padding="8,6">
      <StackPanel Orientation="Horizontal">

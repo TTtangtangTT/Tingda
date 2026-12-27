@@ -341,6 +341,63 @@ public partial class MainWindow
         await Task.Delay(80,ct);
         Verify(!server.Pending() && options.Project!.Summary=="" && !StarterCaption.Text.Contains("随机森林") && !options.UsesApi,"late response cannot write or start another charge");
         log("PASS automatic analysis via local HTTP stub, automatic request scoped to opted-in library, stale response rejected");
+        // Simulate the lightweight package without a GGUF. Opting into public
+        // terms alone never grants file access to the configured model.
+        var file=new ProjectDocument("private-filename.txt",[new("第一段","使用 YOLOv8 检测表面缺陷。\n联系邮箱：qa@example.invalid")]);
+        var material=ProjectLibrary.Create([file],"",ct)! with {Summary="检测零件。"};
+        var denied=web with {Project=material,AllowProjectApi=false};
+        var search=new SearchStub();
+        var localOnly=new ProjectWindow(denied,brain,()=>true);
+        localOnly.AttachResearch(new(),search,localReader:false);
+        localOnly.AutoLookup.IsChecked=true;
+        Verify(localOnly.ResearchPreview==null && !localOnly.AllowApi && !server.Pending(),"no paid call in a draft");
+        var localScan=localOnly.TakeResearch(denied);
+        localOnly.Close();
+        while(localScan.Busy)await Task.Delay(10,ct);
+        Verify(!localScan.UsedModel && localScan.Ready==1 && !server.Pending() &&
+            search.Calls.SequenceEqual(["YOLOv8"]),"standalone web access without API document access");
+        localScan.Disable();
+        var remote=new ProjectWindow(denied,brain,()=>true);
+        remote.AttachResearch(new(),search,localReader:false);
+        remote.AutoLookup.IsChecked=true;
+        remote.ShareApi.IsChecked=true;
+        Verify(remote.AllowApi && !server.Pending() && remote.ResearchPreview==null,"approval alone is not an API call");
+        var request=RequestAsync("{\"need\":[\"1\"],\"extra\":[\"not-in-document\"]}");
+        var consent=denied with {AllowProjectApi=true};
+        var apiScan=remote.TakeResearch(consent);
+        remote.Close();
+        var payload=await request.WaitAsync(ct);
+        while(apiScan.Busy)await Task.Delay(10,ct);
+        Verify(payload.Contains("YOLOv8") && !payload.Contains("private-filename") && !payload.Contains("@example") &&
+            apiScan.UsedModel && apiScan.Ready==1 && search.Calls.SequenceEqual(["YOLOv8","YOLOv8"]) && !server.Pending(),
+            "one opted-in API screening, no generated query text or extra review fee");
+        var reopen=new ProjectWindow(consent,brain,()=>true,true);
+        reopen.AttachResearch(apiScan,search,localReader:false);
+        Verify(reopen.ResearchPreview==apiScan && reopen.TakeResearch(consent)==apiScan &&
+            !server.Pending() && search.Calls.Count==2,"reopen uses cached results also on API-only installations");
+        reopen.Close();
+        apiScan.Disable();
+        // A project without an existing overview must not incur a separate
+        // second model request for the same material.
+        var raw=ProjectLibrary.Create([],"借助 YOLOv8 定位生产线上的瑕疵。",ct)!;
+        var proposed=web with {Project=raw,AllowProjectApi=false};
+        var both=new ProjectWindow(proposed,brain,()=>true);
+        both.AttachResearch(new(),search,localReader:false);
+        both.AutoLookup.IsChecked=true;
+        both.ShareApi.IsChecked=true;
+        var combined=RequestAsync("{\"need\":[1],\"extra\":[],\"summary\":\"借助 YOLOv8 定位瑕疵。\"}");
+        var applied=proposed with {AllowProjectApi=true};
+        var single=both.TakeResearch(applied);
+        both.Close();
+        ApplySettings(applied,research:single);
+        var combinedText=await combined.WaitAsync(ct);
+        while(single.Busy)await Task.Delay(10,ct);
+        Verify(combinedText.Contains("summary") && combinedText.Contains("YOLOv8") &&
+            single.IncludesOverview && single.UsedModel && single.Ready==1 && ReferenceEquals(single,currentChat.Reading)
+            && options.Project!.Summary=="借助 YOLOv8 定位瑕疵。" && !server.Pending() && preparation==null &&
+            search.Calls.Count==3,"one remote call for combined overview and concept selection");
+        ApplySettings(web with {Project=a with {Strict=true},AllowProjectApi=false});
+        log("PASS API-only project reading at application time, independent permissions, filtered evidence, no duplicate calls");
     }
 }
 #endif

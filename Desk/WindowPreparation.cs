@@ -40,6 +40,8 @@ public partial class MainWindow
     private void PrioritizeQuestion()
     {
         StopWebWarmup();
+        currentChat.Reading.PrioritizeAnswer();
+        editingProject?.ResearchPreview?.PrioritizeAnswer();
         // Local generation has a single worker. A live answer must never wait
         // behind a multi-document summary. A remote request is never retried here.
         if(!analyzingLocally) return;
@@ -118,7 +120,7 @@ public partial class MainWindow
         if(!closing && active==null && session==null && !currentChat.AutoAttempted && preparation==null &&
             !options.UsesApi && options.Project is {Strict:false,Summary.Length:0} && LocalBrain.Installed) PrepareChat();
     }
-    private void ApplySettings(Options cfg,bool skipAuto=false)
+    private void ApplySettings(Options cfg,bool skipAuto=false,ChatResearch? research=null)
     {
         cfg=RememberAnswerService(cfg);
         if(cfg.Project==null || cfg.Project.Strict || !cfg.Remote) cfg=cfg with { AllowProjectApi=false };
@@ -137,7 +139,8 @@ public partial class MainWindow
         }
         bool replaced=!ReferenceEquals(options.Project,cfg.Project);
         bool newMaterials=!ReferenceEquals(options.Project?.Topics,cfg.Project?.Topics);
-        if(providerChanged || outboundChanged || replaced)
+        bool researchChanged=research!=null && !ReferenceEquals(research,currentChat.Reading);
+        if(providerChanged || outboundChanged || replaced || researchChanged)
         {
             StopWebWarmup();
             CancelPreparation();
@@ -148,11 +151,19 @@ public partial class MainWindow
             if(newMaterials || outboundChanged || providerChanged || options.Project?.Strict!=cfg.Project?.Strict)
                 currentChat.AutoAttempted=false;
         }
-        if(skipAuto) currentChat.AutoAttempted=true;
+        // A combined review is the only automatic paid request for this
+        // application of the materials, including when its output is invalid.
+        if(skipAuto || researchChanged && research!.IncludesOverview) currentChat.AutoAttempted=true;
         if(cfg!=options) lastSpoken=null;
         options=cfg;
-        if(options.Project?.Strict==true)currentChat.Reading.Disable();
-        else if(newMaterials)currentChat.Reading.Replace(WebTopics,publicSearch);
+        if(researchChanged)
+        {
+            AdoptResearch(research!);
+            AdoptCombinedOverview();
+        }
+        var reading=currentChat.Reading;
+        if(reading.Enabled && !reading.BelongsTo(options.Project))reading.Disable();
+        if(reading.ReviewingRemote && (providerChanged || outboundChanged) && !researchChanged)reading.Pause();
         TouchChat();
         UpdateOptions();
         if(current!=null) UpdateAnswer();

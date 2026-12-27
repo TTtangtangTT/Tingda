@@ -134,10 +134,8 @@ public partial class MainWindow
                 cancel.Token.ThrowIfCancellationRequested();
                 if(!turn.Demo && config.Project?.Strict!=true && turn.Scope==options.Scope && currentChat.Reading.Enabled)
                 {
-                    var pages=await currentChat.Reading.ForQuestion(turn.Question,turn.Context,prior,prompt,publicSearch,
-                        session!=null || turn.Source=="会议提问",cancel.Token);
-                    cancel.Token.ThrowIfCancellationRequested();
-                    if(turn.Scope==options.Scope && pages.Length>0)
+                    var pages=currentChat.Reading.ForQuestion(turn.Question,turn.Context,prior,prompt);
+                    if(pages.Length>0)
                         prompt=ChatResearch.Ground(prompt,pages,turn.Question,config);
                 }
                 if (turn.Revised && !prompt.NoEvidence && prompt.Direct.Length==0)

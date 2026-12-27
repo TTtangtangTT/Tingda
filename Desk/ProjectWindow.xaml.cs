@@ -17,18 +17,19 @@ public partial class ProjectWindow : Window
     private readonly List<ProjectDocument> files=[];
     private CancellationTokenSource? job;
     private ProjectLibrary? library;
-    private bool closed, loading, summarizing;
+    private bool closed, loading, summarizing, researchControlReady;
     private string[] problems=[];
     internal ProjectLibrary? Result {get; private set;}
     internal ProjectLibrary? Preview => library;
     private bool HasText => files.Count>0 || !string.IsNullOrWhiteSpace(Notes.Text);
     internal bool AllowApi => config.Remote && HasText && Strict.IsChecked!=true && ShareApi.IsChecked==true;
+    internal bool AutoResearch => AutoLookup.IsChecked==true && Strict.IsChecked!=true;
     // A canceled or failed request may still be billable. Applying unchanged
     // material must never repeat a one-off request in the background.
     internal bool SkipAutomaticAnalysis {get; private set;}
     private static Visibility When(bool value)=>value?Visibility.Visible:Visibility.Collapsed;
 
-    internal ProjectWindow(Options current,LocalBrain local,Func<bool> canAutoAnalyze)
+    internal ProjectWindow(Options current,LocalBrain local,Func<bool> canAutoAnalyze,bool autoResearch=false)
     {
         config=current;
         apiHost=Uri.TryCreate(current.Endpoint,UriKind.Absolute,out var endpoint) && endpoint.Host.Length>0
@@ -41,19 +42,41 @@ public partial class ProjectWindow : Window
         if(current.Scene==Scene.Defence)
             Placeholder.Text="例如\n论文题目　……\n研究问题　……\n技术路线和选择依据　……\n对照实验、主要结论和局限　……";
         pulse.Tick+=AdvanceWork;
-        Closed+=(_,_)=>{closed=true;pulse.Stop();pulse.Tick-=AdvanceWork;job?.Cancel();};
+        Closed+=(_,_)=>{
+            closed=true;
+            pulse.Stop();pulse.Tick-=AdvanceWork;job?.Cancel();
+            RefreshResearch();
+        };
         ProjectRoot.SizeChanged+=(_,e)=>FitOverview(e.NewSize.Height);
         SetLibrary(current.Project,current.AllowProjectApi);
+        AutoLookup.IsChecked=autoResearch && current.Project?.Strict!=true;
         Strict.Checked+=(_,_)=>UpdatePrivacy();
         Strict.Unchecked+=(_,_)=>UpdatePrivacy();
         ShareApi.Checked+=(_,_)=>UpdatePrivacy();
         ShareApi.Unchecked+=(_,_)=>UpdatePrivacy();
+        AutoLookup.Checked+=(_,_)=>UpdatePrivacy();
+        AutoLookup.Unchecked+=(_,_)=>UpdatePrivacy();
         UpdatePrivacy();
         Explain();
+        // Restoring the checkbox itself must not start work during construction.
+        researchControlReady=true;
+        Loaded+=(_,_)=>RefreshResearch();
     }
     private void UpdatePrivacy()
     {
+        if(loading)return;
         bool strict=Strict.IsChecked==true, canUse=HasText && !strict;
+        // This preference follows the chat across imports. Permission to send
+        // extracts to the API below is tied to the current material instead.
+        if(strict && AutoLookup.IsChecked==true) AutoLookup.IsChecked=false;
+        AutoLookup.IsEnabled=!strict && (job==null || summarizing || AutoResearch);
+        ResearchNote.Text=strict?"仅依据资料回答时不联网":"网站可见术语和 IP，可能误发内部名称";
+        const string goal="联网分析会自动查找资料中没讲清的技术概念。提问时只用已有结果，不再联网检索。";
+        const string cost="未安装本地模型且已授权 API 时，应用后会发送重点片段和候选概念，可能收费。";
+        string help=strict?"请先关闭「仅依据资料回答」，再开启联网分析。":goal+
+            "\n检索站点包括 Ultralytics、arXiv、维基百科和 Crossref。站点能看到短术语和你的 IP 地址，筛选时可能把内部名称误当成公开术语。\n"+cost;
+        AutoLookup.ToolTip=ResearchNote.ToolTip=help;
+        System.Windows.Automation.AutomationProperties.SetHelpText(AutoLookup,help);
         ShareApi.Visibility=When(config.Remote);
         ShareApi.IsEnabled=config.Remote && canUse && job==null;
         if(!canUse || !config.Remote) ShareApi.IsChecked=false;
@@ -61,7 +84,8 @@ public partial class ProjectWindow : Window
         string purpose=strict?"当前只摘取原文。关闭「仅依据资料回答」后可用模型整理概览。"
             :(config.Remote?"单次确认后，外部模型":"本地模型")+
                 "会阅读选出的重点段落，整理目标、方法、分工和结果。提问时还会回查原文。";
-        SummaryNote.Text=strict?purpose:purpose+"应用资料后，可在主窗口点「联网检索」补充技术原理。";
+        bool localModel=!config.Remote || hasLocalReader;
+        SummaryNote.Text=strict?purpose:goal+(!localModel?cost:"");
         Analyze.ToolTip=config.Remote && !strict ? purpose+
             "\n本次整理需单独确认，不改变后续提问的授权。\n在「查找原文」中清空搜索词并查找，可预览将发送的片段。" : purpose;
         if(strict) PrivacyNote.Text="在本机摘取原文或计算时延差值，不调用模型。";
@@ -69,11 +93,16 @@ public partial class ProjectWindow : Window
         else if(!HasText) PrivacyNote.Text=$"未应用资料时，提问会发至 {apiHost}。添加资料后可单独授权。";
         else
         {
-            string local=LocalBrain.Installed?"当前由本地模型回答。":"当前在本机摘取原文。";
-            PrivacyNote.Text=(AllowApi?"":local+"勾选后，")+
-                $"提问时会向 {apiHost} 发送问题和相关片段。若无概览，还会发送重点段落整理概览。服务商可能收费。";
+            string local=localModel?"当前由本地模型回答。":"当前在本机摘取原文。";
+            string extra=AutoResearch && !localModel
+                ?"应用后会发送候选概念和重点片段分析，若需概览会一并整理，可能收费。":"若无概览，还会发送重点段落整理概览。服务商可能收费。";
+            PrivacyNote.Text=(AllowApi?"":local+"授权 API 后，")+
+                $"提问时会向 {apiHost} 发送问题和相关片段。"+extra;
         }
         PrivacyNote.SetResourceReference(TextBlock.ForegroundProperty,config.Remote && !strict && (AllowApi || !HasText)?"AlertInk":"Muted");
+        // RefreshSummary and successful file changes also pass through here
+        // via RefreshControls. Never dispatch an intermediate SetLibrary state.
+        if(researchControlReady)RefreshResearch();
     }
     private void Explain(string? details=null,bool warning=false)
     {
@@ -124,13 +153,15 @@ public partial class ProjectWindow : Window
         }
         SetTab(tab);
     }
+    private string overviewText="";
     private void RefreshSummary()
     {
         var hasSummary=library?.Summary.Length>0;
         SummaryTitle.Text=hasSummary?"模型整理 · 请核对":library==null?"整理项目概览":"自动摘取的原文";
-        Overview.Text=hasSummary?library!.Summary:library!=null?
+        overviewText=hasSummary?library!.Summary:library!=null?
             library.Highlights.Length>0?ProjectLibrary.Sources(library.Highlights):"未提取到可用的要点，请检查导入文字。"
             :"导入文件或粘贴补充说明后，这里会先显示资料中的重点段落。\n\n可以直接应用资料并提问。生成回答后，点击「核对资料」可查看本次参考的原文。";
+        Overview.Text=overviewText;
         Overview.ScrollToHome();
         Analyze.Content=config.Remote?"用 API 整理":hasSummary?"重新整理":"整理概览";
         ShowTopics();
@@ -160,7 +191,7 @@ public partial class ProjectWindow : Window
     {
         bool compact=height<540;
         TopicScroll.MaxHeight=compact?32:64;
-        SummaryHint.Visibility=When(!compact || TopicButtons.Children.Count==0);
+        SummaryHint.Visibility=When(!compact);
     }
     private void RefreshControls()
     {

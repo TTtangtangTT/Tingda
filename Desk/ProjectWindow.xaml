@@ -41,8 +41,27 @@
  </Window.Resources>
  <Grid x:Name="ProjectRoot">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <DockPanel Margin="23,18,23,15">
-   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" x:Name="ProjectActions">
+  <Grid Margin="23,15,23,12">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <DockPanel VerticalAlignment="Center">
+    <TextBlock Text="项目资料" FontSize="21" FontWeight="DemiBold" VerticalAlignment="Center"/>
+    <TextBlock x:Name="Total" Margin="12,0,0,0" Style="{StaticResource Caption}" Text="本次使用" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+   </DockPanel>
+   <StackPanel Grid.Column="1" Margin="9,0,18,0" VerticalAlignment="Center">
+    <StackPanel Orientation="Horizontal" MinHeight="27">
+     <CheckBox x:Name="AutoLookup" Content="联网分析" FontWeight="Medium" VerticalAlignment="Center"
+        ToolTipService.ShowOnDisabled="True" ToolTipService.InitialShowDelay="120"/>
+     <Button x:Name="ResearchDetails" Visibility="Collapsed" Click="ShowResearch" Style="{StaticResource Flat}"
+        Content="查看出处" Foreground="{DynamicResource Sea}" Background="{DynamicResource Wash}"
+        Padding="8,3" FontSize="12.5" Margin="8,0,0,0" MaxWidth="112" AutomationProperties.LiveSetting="Polite">
+      <Button.ContentTemplate>
+       <DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></DataTemplate>
+      </Button.ContentTemplate>
+     </Button>
+    </StackPanel>
+    <TextBlock x:Name="ResearchNote" Style="{StaticResource Caption}" FontSize="12" LineHeight="17" TextWrapping="NoWrap"/>
+   </StackPanel>
+   <StackPanel Grid.Column="2" Orientation="Horizontal" x:Name="ProjectActions" VerticalAlignment="Center">
     <Button Click="OpenProject" Padding="11,7" FontSize="13" ToolTip="载入之前保存的听答项目">
      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8E5;"/><TextBlock Margin="7,0,0,0" Text="打开项目"/></StackPanel>
     </Button>
@@ -50,11 +69,7 @@
      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE74E;"/><TextBlock Margin="7,0,0,0" Text="另存项目"/></StackPanel>
     </Button>
    </StackPanel>
-   <StackPanel Orientation="Horizontal">
-    <TextBlock Text="项目资料" FontSize="21" FontWeight="DemiBold" VerticalAlignment="Center"/>
-    <TextBlock x:Name="Total" Margin="14,0,0,0" Style="{StaticResource Caption}" Text="本次使用"/>
-   </StackPanel>
-  </DockPanel>
+  </Grid>
   <Grid Grid.Row="1" Margin="22,0,22,0">
    <Grid.ColumnDefinitions><ColumnDefinition Width="32*" MinWidth="214"/><ColumnDefinition Width="15"/><ColumnDefinition Width="68*"/></Grid.ColumnDefinitions>
    <Border Style="{StaticResource Panel}" Background="{DynamicResource Soft}" Padding="13,13,13,11">
@@ -130,7 +145,7 @@
      </Grid>
      <Grid x:Name="ManualPane" Grid.Row="1" Margin="16,13,16,9" Visibility="Collapsed">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <TextBlock Style="{StaticResource Caption}" Text="可直接粘贴资料，或补充你的职责、研究方向和项目术语。请先删去不便分享的信息。" Margin="0,0,0,10"/>
+      <TextBlock Style="{StaticResource Caption}" Text="粘贴资料或补充你的职责。勾选上方「联网分析」可自动查找资料中没讲清的技术概念。" Margin="0,0,0,10"/>
       <Grid Grid.Row="1">
        <TextBox x:Name="Notes" FontFamily="{DynamicResource ReadingFont}" MaxLength="60000" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" TextWrapping="Wrap" TextChanged="NotesChanged" TextBlock.LineHeight="24" Padding="12" AutomationProperties.Name="补充说明"/>
        <TextBlock x:Name="Placeholder" Style="{StaticResource Caption}" IsHitTestVisible="False" Foreground="{DynamicResource Faint}" VerticalAlignment="Top" Margin="15,12,15,0"

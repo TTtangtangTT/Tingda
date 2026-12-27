@@ -5,38 +5,28 @@ namespace EchoDesk;
 public partial class MainWindow
 {
     private IPublicSearch publicSearch=PublicSearch.Default;
+    private ProjectWindow? editingProject;
     private CancellationTokenSource? readingWarmup;
     private (WebPage Page,bool Structured,bool Detailed)? prefetched;
-    private string[] WebTopics=>options.Project?.Topics.Public??[];
-    private void OpenResearch(object sender,RoutedEventArgs e)
+    private ProjectWindow ProjectEditor()
     {
-        if(!CanChooseAnswerModel || compact)return;
-        if(options.Project?.Strict==true)
-        {
-            Notify("「仅依据资料回答」已开启。如需联网检索，请先在「背景资料」中关闭该选项。");
-            return;
-        }
-        CloseFloatingMenus();
-        var dialog=new ResearchWindow(currentChat.Reading,publicSearch,WebTopics,options.UsesApi,ChangeWebScope){Owner=this};
-        dialog.ShowDialog();
+        var dialog=new ProjectWindow(options,brain,
+            ()=>session==null && active==null && !closing && preparation==null,
+            currentChat.Reading.Enabled);
+        dialog.AttachResearch(currentChat.Reading,publicSearch,
+            available:()=>session==null && active==null && !closing);
+        editingProject=dialog;
+        dialog.Closed+=(_,_)=>{if(editingProject==dialog)editingProject=null;};
+        return dialog;
     }
-    private void ChangeWebScope()
+    private void AdoptResearch(ChatResearch reading)
     {
-        // Do not submit previously queued questions under a new permission.
-        options=options with {Scope=options.Scope+1};
-        lastSpoken=null;
-        consented=false;
-        if(currentChat.Reading.IncludeQuestions && session is {Demo:false} listening)
-        {
-            audioVersion++;
-            stopping=true;
-            listening.Stop(discard:true);
-            AudioControls();
-            Notify("已更改提问检索范围，收听已停止。请确认后重新开始收听。");
-        }
-        UpdateChatBar();
-        UpdatePrivacyNote();
-        RefreshStarterCaption();
+        var previous=currentChat.Reading;
+        if(previous==reading)return;
+        previous.Changed-=ResearchUpdated;
+        previous.Disable();
+        currentChat.Reading=reading;
+        ResumeWeb();
     }
     private void PauseWeb()
     {
@@ -47,12 +37,25 @@ public partial class MainWindow
     private void ResumeWeb()
     {
         currentChat.Reading.Changed+=ResearchUpdated;
-        if(options.Project?.Strict==true) currentChat.Reading.Disable();
-        else currentChat.Reading.Prepare(WebTopics,publicSearch);
+        if(options.Project?.Strict==true)currentChat.Reading.Disable();
+    }
+    private void AdoptCombinedOverview()
+    {
+        var state=currentChat.Reading;
+        if(!state.IncludesOverview || !options.UsesApi || options.Project is not {Strict:false} project ||
+            !state.BelongsTo(project) || project.Summary.Length!=0)return;
+        var summary=state.TakeOverview();
+        if(summary.Length==0)return;
+        options=options with {Project=project with {Summary=summary}};
+        TouchChat();
     }
     private void ResearchUpdated()
     {
-        RefreshWebBadge();
+        if(closing)return;
+        AdoptCombinedOverview();
+        UpdateChatBar();
+        UpdatePrivacyNote();
+        RefreshStarterCaption();
         WarmWebIfIdle();
     }
     private void StopWebWarmup()
@@ -70,8 +73,8 @@ public partial class MainWindow
             StopWebWarmup();
             return;
         }
-        if(active!=null || preparation!=null || warming || session?.Demo==true)return;
-        var first=currentChat.Reading.Items.FirstOrDefault(x=>x.Pending!=null || x.Page!=null)?.Page;
+        if(active!=null || preparation!=null || warming || session?.Demo==true || currentChat.Reading.Busy)return;
+        var first=currentChat.Reading.Items.FirstOrDefault(x=>x.Pending || x.Page!=null)?.Page;
         if(first==null)return;
         var key=(first,stealth,options.Detailed);
         if(prefetched==key)return;
@@ -98,29 +101,14 @@ public partial class MainWindow
             finally { if(source==readingWarmup)readingWarmup=null; }
         }
     }
-    private void RefreshWebBadge()
-    {
-        if(WebSearchButton==null || closing)return;
-        var state=currentChat.Reading;
-        WebSearchButton.Visibility=ShowWhen(!compact && !stealth);
-        bool direct=options.Project?.Strict==true;
-        WebLabel.Text=!state.Enabled?"联网检索":state.Busy?"检索中…":
-            state.Ready>0?$"网页 · {state.Ready}":state.Items.Count==0?"检索已开":"暂无结果";
-        WebSearchButton.ToolTip=stealth?null:direct?"仅依据资料回答时不联网":
-            state.Enabled?$"联网检索  ·  {state.Status}\n查看网页出处或关闭检索":
-            "查询资料中的公开技术词，仅当前聊天有效。默认不联网。";
-        SetBack(WebSearchButton,state.Enabled?"Wash":"TransparentBrush");
-        SetInk(WebSearchButton,state.Enabled?"Sea":"ButtonInk");
-        System.Windows.Automation.AutomationProperties.SetName(WebSearchButton,"联网检索，"+state.Status);
-    }
     private void UpdatePrivacyNote()
     {
         var state=currentChat.Reading;
-        string web=state.Enabled?(state.IncludeQuestions?"资料及问题的公开术语可联网查询":"已开启术语检索"):"";
         Privacy.Text=options.UsesApi ?
             (state.Enabled?"问题和相关片段（含网页）发至 ":"语音在本机转写  ·  问题及相关文字会发送至 ")+new Uri(options.Endpoint).Host :
             options.Project?.Strict==true?"本机摘取原文  ·  提问不发送到外部接口  ·  不保存录音":
-            state.Enabled?"本机问答  ·  "+web+"  ·  不保存录音":
+            state.Busy?"本机问答  ·  正在联网分析项目资料  ·  不保存录音":
+            state.Enabled?"本机问答  ·  提问不触发联网检索  ·  不保存录音":
             options.Remote?"本聊天未授权外部接口  ·  资料和问答仅在本机处理":
             "本地处理  ·  不保存录音  ·  回答仅供参考，请遵守会议规则";
     }
