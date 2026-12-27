@@ -174,7 +174,7 @@ internal sealed partial class PublicSearch : IPublicSearch
         timeout.CancelAfter(source==Wiki?TimeSpan.FromSeconds(6):RequestLimit);
         var token=timeout.Token;
         using var request=new HttpRequestMessage(HttpMethod.Get,url);
-        request.Headers.UserAgent.ParseAdd("Tingda/1.5.0 (https://github.com/TTtangtangTT/Tingda)");
+        request.Headers.UserAgent.ParseAdd("Tingda/1.6.0 (https://github.com/TTtangtangTT/Tingda)");
         using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
         if((int)response.StatusCode is 429 or 503) source?.BackOff(response.Headers.RetryAfter);
         response.EnsureSuccessStatusCode();

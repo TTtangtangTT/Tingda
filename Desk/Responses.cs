@@ -132,7 +132,7 @@ public partial class MainWindow
                     SharesRestored && turn.Scope==options.Scope ? currentChat.Reopened:null);
                 var (prompt,memory)=await Task.Run(()=>
                 {
-                    var thread=ConversationMemory.Select(candidates,turn.Question,turn.Context,config.Remote);
+                    var thread=ConversationMemory.Select(candidates,turn.Question,turn.Context,config.Remote,cancel.Token);
                     return (Questions.Build(config,turn.Question,turn.Context,thread?.Lookup),thread);
                 },cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
@@ -163,25 +163,50 @@ public partial class MainWindow
                 else if(config.Structured && prompt.Facts.Length==0)
                     turn.Measurements = new CheckFigures(turn.Question+"\n"+turn.Context);
                 if (current == turn) UpdateAnswer();
-                int usedRounds=0;
-                var enriched=memory?.Attach(prompt,config,out usedRounds)??prompt;
-                if (config.Remote) await OnlineAnswer.AnswerAsync(config, enriched, Delta, cancel.Token);
+                var normal=new ConversationMemory.Packed(prompt);
+                var smaller=normal;
+                if(memory!=null)
+                {
+                    (normal,smaller)=await Task.Run(()=>
+                    {
+                        var full=memory.Pack(prompt,config,ct:cancel.Token);
+                        return (full,memory.Shorter(prompt,config,full,cancel.Token));
+                    },cancel.Token);
+                }
+                cancel.Token.ThrowIfCancellationRequested();
+                var sent=normal;
+                if (config.Remote)
+                {
+                    if(await OnlineAnswer.AnswerWithFallbackAsync(config,normal.Request,smaller.Request,Delta,cancel.Token))
+                    {
+                        sent=smaller;
+                        turn.InitialContext=normal.Excerpts;
+                    }
+                }
                 else
                 {
                     Task Answer(Prompt request)=>brain.AnswerAsync(request.System,request.User,Delta,cancel.Token,config.Detailed?250:130);
-                    try { await Answer(enriched); }
-                    catch(LocalBrain.PromptTooLong) when(enriched!=prompt && turn.Buffer.Length==0)
+                    try { await Answer(normal.Request); }
+                    catch(LocalBrain.PromptTooLong) when(normal.Used>0 && turn.Buffer.Length==0)
                     {
-                        // The native tokenizer is authoritative. Drop optional
-                        // history, never the question or the project evidence.
+                        // Only shorten optional history. Keep the full question
+                        // and project evidence even if no history can fit.
                         cancel.Token.ThrowIfCancellationRequested();
-                        usedRounds=0;
-                        await Answer(prompt);
+                        sent=smaller;
+                        try { await Answer(smaller.Request); }
+                        catch(LocalBrain.PromptTooLong) when(smaller.Used>0 && turn.Buffer.Length==0)
+                        {
+                            cancel.Token.ThrowIfCancellationRequested();
+                            sent=new(prompt);
+                            await Answer(prompt);
+                        }
                     }
                     isWarm = true;
                 }
                 cancel.Token.ThrowIfCancellationRequested();
-                turn.UsedRounds=usedRounds;
+                turn.UsedRounds=sent.Used;
+                turn.CompressedRounds=sent.Condensed;
+                turn.UsedContext=sent.Excerpts;
                 turn.State = "已完成";
             }
         }
@@ -253,15 +278,40 @@ public partial class MainWindow
         if (next) Status.Text="下一题准备中";
         else if (retaining) Status.Text=generating ? "更新中 · 暂显原答" : t.State+" · 仍为原答";
         else if (t.Revised && t.State=="已完成" && !t.MissingFigure) Status.Text="已更新回答";
-        else if (!stealth && !generating && !t.MissingFigure && t.State=="已完成" && t.UsedRounds>0)
-            Status.Text+=$"  ·  参考 {t.UsedRounds} 轮";
+        bool inspect=!next && !retaining && !stealth && !generating && !t.MissingFigure && t.State=="已完成" && (t.UsedContext.Length>0 || t.InitialContext.Length>0);
+        Status.Visibility=ShowWhen(!inspect);
+        ViewContext.Visibility=ShowWhen(inspect);
+        if(inspect)
+            Status.Text+=t.UsedRounds==0?"  ·  历史已省略，查看重试":$"  ·  参考 {t.UsedRounds} 轮"+(t.CompressedRounds==0?"":
+                t.CompressedRounds==t.UsedRounds?"要点":$"（含 {t.CompressedRounds} 轮要点）");
         if ((next || retaining) && t.Error.Length==0) LabelInk(Status,"Sea");
         Status.ToolTip = next ? "已收到新问题，回答就绪后自动显示。" : retaining ? "当前显示的是补充前的回答。" :
             t.State == "已完成" ? $"首字用时 {t.First.TotalSeconds:0.00} 秒" : Status.Text;
+        if(inspect)Status.ToolTip+=t.InitialContext.Length>0?"\n历史过长，已重试。点击查看两次发送的片段。":"\n点击核对本轮实际参考的问答。";
         Copy.IsEnabled = !retaining && t.Answer.Length > 0;
         Retry.Visibility = ShowWhen(!generating && !waiting && !next);
+        Retry.ToolTip=!stealth && options.UsesApi && currentChat.Reopened.Contains(t) && !SharesRestored
+            ?"点此会把这条问题重新发送给当前 API。不会附上恢复的其他问答。":null;
         Interrupt.Visibility = ShowWhen(generating || waiting || next);
         EngineTag();
+    }
+
+    private static string ContextDetail(Turn turn)
+    {
+        string detail=turn.UsedContext.TrimEnd();
+        if(turn.InitialContext.Length>0)
+            detail="重试后用于回答的历史\n"+(detail.Length>0?detail:"未附带历史。")+
+                "\n\n首次发送的历史（接口提示过长）\n"+turn.InitialContext.TrimEnd();
+        return detail;
+    }
+
+    private void ViewUsedContext(object sender,RoutedEventArgs e)
+    {
+        if(stealth || ViewContext.Visibility!=Visibility.Visible || current is not {} turn)return;
+        string detail=ContextDetail(turn);
+        if(detail.Length>0)ReadDialog.Open(this,"本轮参考的问答",
+            (turn.Remote?"这些片段已随本轮问题发送给所选 API。":"这些片段供本地模型理解本轮问题。")+
+            "更正以最后一次为准。旧回答可能有误，项目细节请核对原文。",[detail]);
     }
 
     private void ViewReference(object sender, RoutedEventArgs e)

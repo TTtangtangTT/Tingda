@@ -217,7 +217,7 @@ public partial class MainWindow
         AllowRestored.IsChecked=SharesRestored;
         AllowRestored.IsEnabled=!chatBusy && !stealth;
         RestoredNote.Text=CanUseRestored?
-            $"启用后，后续提问可向 {new Uri(options.Endpoint).Authority} 发送本聊天最多 6 轮相关问答节选。仅本次有效。":"";
+            $"启用后，后续提问可向 {new Uri(options.Endpoint).Authority} 发送本聊天的相关问答节选和要点。仅本次有效。":"";
     }
     private void ChangeRestoredAccess(object sender,RoutedEventArgs e)
     {

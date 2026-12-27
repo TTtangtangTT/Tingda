@@ -90,14 +90,14 @@ public partial class ProjectWindow : Window
             "\n本次整理需单独确认，不改变后续提问的授权。\n在「查找原文」中清空搜索词并查找，可预览将发送的片段。" : purpose;
         if(strict) PrivacyNote.Text="在本机摘取原文或计算时延差值，不调用模型。";
         else if(!config.Remote) PrivacyNote.Text="优先参考原文，模型可补充通用知识。";
-        else if(!HasText) PrivacyNote.Text=$"问题和相关上下文（含最多 6 轮问答节选）会发至 {apiHost}。添加资料后需另行授权。";
+        else if(!HasText) PrivacyNote.Text=$"问题和相关上下文（含历史问答节选和要点）会发至 {apiHost}。添加资料后需另行授权。";
         else
         {
             string local=localModel?"当前由本地模型回答。":"当前在本机摘取原文。";
             string extra=AutoResearch && !localModel
                 ?"应用后会发送候选概念和重点片段分析，若需概览会一并整理，可能收费。":"若无概览，还会发送重点段落整理概览。服务商可能收费。";
             PrivacyNote.Text=(AllowApi?"":local+"授权 API 后，")+
-                $"会向 {apiHost} 发送问题、相关片段和最多 6 轮相关问答节选。"+extra;
+                $"会向 {apiHost} 发送问题、资料片段、问答节选和要点。"+extra;
         }
         PrivacyNote.SetResourceReference(TextBlock.ForegroundProperty,config.Remote && !strict && (AllowApi || !HasText)?"AlertInk":"Muted");
         // RefreshSummary and successful file changes also pass through here

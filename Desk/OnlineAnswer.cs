@@ -69,9 +69,16 @@ internal static class OnlineAnswer
     public static Task AnswerAsync(Options o, Prompt prompt, Action<string> delta, CancellationToken ct, int? maxTokens=null) =>
         RunAsync(Client, o, prompt, delta, ct, maxTokens);
 
+    internal static Task<bool> AnswerWithFallbackAsync(Options o, Prompt prompt, Prompt shorter, Action<string> delta, CancellationToken ct) =>
+        RunAsync(Client, o, prompt, shorter, delta, ct);
+
     // Passing a client keeps the protocol tests fully offline. A null prompt is
     // always a fixed probe, never a project question or an excerpt.
-    internal static async Task RunAsync(HttpClient client, Options o, Prompt? prompt, Action<string> delta,
+    internal static Task RunAsync(HttpClient client, Options o, Prompt? prompt, Action<string> delta,
+        CancellationToken ct, int? maxTokens=null, bool summary=false) =>
+        RunAsync(client, o, prompt, null, delta, ct, maxTokens, summary);
+
+    internal static async Task<bool> RunAsync(HttpClient client, Options o, Prompt? prompt, Prompt? shorter, Action<string> delta,
         CancellationToken ct, int? maxTokens=null, bool summary=false)
     {
         if (!o.Remote) throw new InvalidOperationException("外部接口未开启。");
@@ -90,14 +97,17 @@ internal static class OnlineAnswer
         int budget = prompt == null ? (reasoningModel ? 1024 : 256) :
             summary ? (reasoningModel ? 4096 : 2048) :
             reasoningModel ? (o.Detailed ? 3072 : 2048) : (o.Detailed ? 900 : 540);
+        if (prompt == null || summary) shorter = null;
         prompt ??= new("简要回应连接测试。","请只回复已连接。");
+        object Messages(Prompt p) => new[] {
+            new { role = reasoningModel ? "developer" : "system", content = p.System },
+            new { role = "user", content = p.User }
+        };
+        bool usedShorter = false;
         var payload = new Dictionary<string,object>
         {
             ["model"] = o.Model,
-            ["messages"] = new[] {
-                new { role = reasoningModel ? "developer" : "system", content = prompt.System },
-                new { role = "user", content = prompt.User }
-            },
+            ["messages"] = Messages(prompt),
             ["stream"] = o.Stream,
             [reasoningModel ? "max_completion_tokens" : "max_tokens"] = maxTokens ?? budget
         };
@@ -121,12 +131,21 @@ internal static class OnlineAnswer
                 {
                     // Never retry a successful POST, even if the stream is empty or fails later.
                     await ReadReplyAsync(res.Content, new Reply(delta, deepSeek, o.Key), token).ConfigureAwait(false);
-                    return;
+                    return usedShorter;
                 }
                 int status = (int)res.StatusCode;
-                var error = status is 400 or 422 or 404 or 429
+                var error = status is 400 or 413 or 422 or 404 or 429
                     ? await ReadErrorAsync(res.Content,token).ConfigureAwait(false) : default;
                 token.ThrowIfCancellationRequested();
+                // Context and parameter corrections share one retry and the original deadline.
+                if (attempt == 0 && status is 400 or 413 or 422 && error.CanShorten &&
+                    shorter != null && !string.IsNullOrWhiteSpace(shorter.User) && !string.IsNullOrWhiteSpace(shorter.System) &&
+                    shorter.User.Length + shorter.System.Length < prompt.User.Length + prompt.System.Length)
+                {
+                    payload["messages"] = Messages(shorter);
+                    usedShorter = true;
+                    continue;
+                }
                 if (attempt == 0 && status is 400 or 422 && Adjust(payload,error)) continue;
                 throw Failure(status,error.Kind,deepSeek);
             }
@@ -138,7 +157,7 @@ internal static class OnlineAnswer
     }
 
     private enum Problem { Unknown, Model, Context, Auth, Balance, Permission, Rate, Invalid, Service, Timeout }
-    private readonly record struct Error(Problem Kind, string? Unsupported = null);
+    private readonly record struct Error(Problem Kind, string? Unsupported = null, bool CanShorten = false);
     private static JsonElement Field(JsonElement parent, string key) =>
         parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(key,out var v) ? v : default;
     private static string? Text(JsonElement parent, string key) =>
@@ -208,12 +227,31 @@ internal static class OnlineAnswer
         if (Has("408","timeout","timed out","超时")) return new(Problem.Timeout);
         if (Has("500","502","503","504","server_error","overloaded_error")) return new(Problem.Service);
         if (Has("model_not_found","invalid_model","model_not_exist","model not exist","model not found","unknown_model")) return new(Problem.Model);
-        if (Has("context_length_exceeded","prompt_too_long","input_too_long","maximum context length")) return new(Problem.Context);
-
         string? param = Text(error,"param") ?? Text(error,"parameter");
         var loc = Field(error,"loc");
         if (param == null && loc.ValueKind == JsonValueKind.Array && loc.GetArrayLength() > 0 &&
             loc[loc.GetArrayLength()-1] is { ValueKind:JsonValueKind.String } last) param = last.GetString();
+        static bool LengthCode(string value) => value is "context_length_exceeded" or "prompt_too_long" or "input_too_long";
+        // A window size can also appear in an unrelated validation failure.
+        // For prose-only limits, require an actual input token count.
+        bool window = Has("maximum context length");
+        bool countedInput = window && Regex.IsMatch(message,
+            @"\b(?:your (?:messages?|prompt|input) resulted in [\d,]+ tokens?|you requested [\d,]+ (?:input|prompt) tokens?|" +
+            @"[\d,]+ (?:tokens? )?in (?:the |your )?(?:messages?|prompt|input))\b",
+            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        bool tooLong = LengthCode(tag) || LengthCode(type) || LengthCode(message) ||
+            Has("context length exceeded","prompt is too long","input is too long","prompt too long","input too long",
+                "输入长度超过","输入文本过长","上下文长度超过","上下文过长") || countedInput;
+        if (tooLong || window)
+        {
+            // Keep the diagnostic for ambiguous errors, including output-cap rejections.
+            // Only a structured rejection of the input can authorize another POST.
+            bool input = param is null or "" or "messages" or "prompt" or "input" or "context_length";
+            bool outputOnly = !Has("messages","input","prompt") &&
+                Has("output tokens","completion tokens","in your completion","in the completion","completion length");
+            return new(Problem.Context, CanShorten: tooLong && input && !outputOnly && root.ValueKind == JsonValueKind.Object &&
+                !Present(Field(root,"choices")));
+        }
         // Require the rejection to refer to the field itself. Do not replay a
         // request just because the error also mentions another known option.
         if (param == null)

@@ -173,7 +173,7 @@ public partial class MainWindow
         if(material!=null || currentChat.Reading.Enabled)
         {
             string message=$"允许 {new Uri(service.Endpoint).Authority} 使用当前聊天的相关资料吗？\n\n"+
-                "从下一问开始，会发送问题、"+(material!=null?"相关原文片段、":"")+"必要的转写和本聊天最多 6 轮相关问答的节选。服务商可能收费或留存文字。"+
+                "从下一问开始，会发送问题、"+(material!=null?"相关原文片段、":"")+"必要的转写、本聊天的相关问答节选和要点。服务商可能收费或留存文字。"+
                 (currentChat.Reading.Enabled?"相关网页摘录或内置说明也会随问题一起发送。":"")+
                 "\n\n本次切换不会重发已有问题，也不会重新整理项目概览。";
             if(!authorize(message)) return false;

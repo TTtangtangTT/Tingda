@@ -75,6 +75,9 @@ public partial class MainWindow : Window
             if (Readable || done && Error.Length==0 && State!="已停止" && Answer.Length>0) BeforeRevision=null;
         }
         internal int UsedRounds;
+        internal int CompressedRounds;
+        // For local inspection during this session only. Not archived, exported or indexed.
+        internal string UsedContext="", InitialContext="";
         public TimeSpan First;
     }
     public MainWindow()

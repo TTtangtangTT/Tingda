@@ -140,12 +140,12 @@ public partial class Preferences : Window
         bool allow=project is {Strict:false} && AllowProjectApi.IsChecked==true;
         Save.Content=Provider.SelectedIndex!=1 ? "应用" : project!=null && !allow ? "保存配置" : "应用并使用 API";
         if(project==null)
-            PrivacyTip.Text="外部模型会收到问题、相关转写和本聊天最多 6 轮相关问答的节选。语音留在本机。请确认有权分享，服务商可能收费或留存文字。";
+            PrivacyTip.Text="外部模型会收到问题、相关转写和本聊天的相关问答节选和要点。语音留在本机。请确认有权分享，服务商可能收费或留存文字。";
         else if(project.Strict)
             PrivacyTip.Text="已开启「仅依据资料回答」，问题和资料都留在本机。要使用外部模型，请先在项目资料中关闭此选项。";
         else
             PrivacyTip.Text=(allow ? "将发送" : "未勾选时仅用本地模型，未安装则查找原文。勾选后会发送")+
-                "问题、相关资料、转写和本聊天最多 6 轮相关问答的节选"+
+                "问题、相关资料、转写和本聊天的相关问答节选和要点"+
                 "。"+
                 "请确认有权分享，服务商可能收费或留存文字。";
         if(web && (project==null || allow))PrivacyTip.Text+="相关网页摘录或内置说明也会随问题发送。";

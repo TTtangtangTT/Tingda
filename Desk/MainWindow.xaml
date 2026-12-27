@@ -285,7 +285,12 @@
         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8C8;" Style="{StaticResource Glyph}" FontSize="14"/><TextBlock x:Name="CopyLabel" Text="复制" Margin="6,0,0,0"/></StackPanel>
        </Button>
       </StackPanel>
-      <TextBlock x:Name="Status" Style="{StaticResource Caption}" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+      <Grid>
+       <TextBlock x:Name="Status" Style="{StaticResource Caption}" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+       <Button x:Name="ViewContext" Style="{StaticResource Flat}" Padding="8,5" Click="ViewUsedContext" Visibility="Collapsed" HorizontalAlignment="Left" ToolTip="{Binding ToolTip,ElementName=Status}" AutomationProperties.Name="查看本轮参考的问答">
+        <TextBlock Text="{Binding Text,ElementName=Status}" Style="{StaticResource Caption}" Foreground="{DynamicResource Sea}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+       </Button>
+      </Grid>
      </DockPanel>
      <Border x:Name="Composer" Grid.Row="5" Background="{DynamicResource Soft}" BorderBrush="{DynamicResource FieldEdge}" BorderThickness="1" CornerRadius="11" Padding="11,9,10,9" Margin="17,0,17,17">
       <DockPanel>

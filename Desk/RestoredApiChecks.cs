@@ -25,10 +25,11 @@ public partial class MainWindow
             DateTimeOffset.Now.AddHours(-2),false,true,false,scope,Scene.Technical,answer,
             "已完成","",false,false,false);
         var saved=new SavedChat(Guid.NewGuid(),"缓存讨论",DateTimeOffset.Now,Scene.Technical,AutoMode.Questions,2,
-            null,[],[Before(1,excluded),Before(2,kept)],1,"");
-        async Task<string> ReadPayload(string question)
+            null,[],[Before(1,excluded),Before(2,kept),
+                ..Enumerable.Range(1,120).Select(i=>Before(2,"与缓存无关的技术讨论，不应随提问发送。") with {
+                    Question=$"第 {i} 个练习，如何设计联合索引以加快查询？"})],121,"");
+        async Task<string> Receive(bool reject)
         {
-            var turn=ui.Ask(question,"手动提问","")!;
             using var client=await server.AcceptTcpClientAsync(ct);
             using var stream=client.GetStream();
             using var input=new StreamReader(stream,Encoding.ASCII,false,4096,true);
@@ -42,8 +43,23 @@ public partial class MainWindow
             var contents=doc.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
             const string body="HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"+
                 "data: {\"choices\":[{\"delta\":{\"content\":\"已收到本轮问题。\"}}]}\n\ndata: [DONE]\n\n";
-            await stream.WriteAsync(Encoding.UTF8.GetBytes(body),ct);
+            const string error="""{"error":{"code":"context_length_exceeded"}}""";
+            string response=reject?$"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {error.Length}\r\n\r\n"+error:body;
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(response),ct);
+            return contents;
+        }
+        async Task<string> ReadPayload(string question,bool reject=false)
+        {
+            var turn=ui.Ask(question,"手动提问","")!;
+            string original=reject?await Receive(true):"";
+            string contents=await Receive(false);
             while(ui.active!=null)await Task.Delay(15,ct);
+            if(reject)
+                Verify(original.Contains(kept) && original.Contains(turn.InitialContext) && turn.InitialContext.Length>0 &&
+                    !original.Contains(excluded) && contents.Length<original.Length && contents.EndsWith(question) &&
+                    contents.StartsWith(turn.UsedContext) && !server.Pending() && ui.ViewContext.Visibility==Visibility.Visible &&
+                    ContextDetail(turn).Contains(turn.InitialContext.TrimEnd()) && ContextDetail(turn).Contains("重试后"),
+                    "a single overflow retry shows the submitted contexts from both attempts");
             Verify(turn.State=="已完成" && !contents.Contains(excluded),"old project excluded even when sharing");
             return contents;
         }
@@ -67,8 +83,10 @@ public partial class MainWindow
             Verify(!ui.SharesRestored && !(await ReadPayload("刚才说的 Redis 存什么？")).Contains(kept),
                 "selecting API does not authorize old history");
             await Change(true);
-            Verify((await ReadPayload("回到之前的 Redis，它缓存的内容是什么？")).Contains(kept),
-                "explicit opt-in uses related restored context");
+            var disclosed=await ReadPayload("回到之前的 Redis，它缓存的内容是什么？");
+            Verify(disclosed.Contains(kept) && disclosed.Contains("较早对话要点") && !disclosed.Contains("联合索引") &&
+                ui.history[^1].CompressedRounds>0,"explicit opt-in condenses only the related restored context");
+            await ReadPayload("回到前面的 Redis，具体缓存了什么？",true);
             await Change(false);
             Verify(!(await ReadPayload("还记得刚才 Redis 缓存的内容吗？")).Contains(kept),
                 "opt-out stops future sharing");
@@ -77,7 +95,7 @@ public partial class MainWindow
             Verify(!ui.SharesRestored && !server.Pending(),"model switch revokes access without a replay");
             ui.ResetSession();
             Verify(!ui.CanUseRestored && ui.currentChat.Reopened.Count==0,"clear discards recovered context");
-            log("PASS loopback: reopened history private by default, scoped opt-in, revocation, model switch and clear");
+            log("PASS loopback: reopened history private by default, scoped opt-in after 120 intervening turns, bounded context retry, revocation, model switch and clear");
         }
         finally { ui.Close(); }
     }
