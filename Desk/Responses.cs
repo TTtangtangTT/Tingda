@@ -48,7 +48,7 @@ public partial class MainWindow
         }
     }
 
-    private Turn? Ask(string question, string source, string context, bool automatic = false, bool demo = false)
+    private Turn? Ask(string question, string source, string context, bool automatic = false, bool demo = false, Turn? retry=null)
     {
         question = question.Trim();
         if (question.Length == 0 || closing) return null;
@@ -85,29 +85,26 @@ public partial class MainWindow
             if (current == active) UpdateAnswer();
             return turn;
         }
-        BeginAnswer(turn,automatic);
+        BeginAnswer(turn,automatic,retry);
         return turn;
     }
 
-    private void BeginAnswer(Turn turn, bool automatic)
+    private void BeginAnswer(Turn turn, bool automatic, Turn? retry=null)
     {
         // Keep a complete question/answer pair together until a distinct new
         // question has something to read. Never label the old answer as the new one.
         if (automatic && current!=turn && current!=null && Output.Text.Length>0) arriving=turn;
         else ShowTurn(turn);
-        _=Generate(turn);
+        _=Generate(turn,retry);
     }
 
-    private async Task Generate(Turn turn)
+    private async Task Generate(Turn turn, Turn? retry=null)
     {
         var config = turn.Config!;
         turn.Config = null;
         active = turn;
         using var cancel = generation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var sw = Stopwatch.StartNew();
-        var priorTurn = history.TakeWhile(x => x != turn).LastOrDefault(x =>
-            x.State == "已完成" && x.Topic == turn.Topic && x.Scope==turn.Scope && x.Question != turn.Question && x.Demo == turn.Demo && (turn.Time - x.Time).TotalMinutes < 5);
-        var prior = priorTurn == null ? null : new Prior(priorTurn.Question, priorTurn.Answer);
         turn.State = "正在生成";
         UpdateAnswer();
         void Delta(string part)
@@ -129,12 +126,19 @@ public partial class MainWindow
             }
             else
             {
-                var prompt = config.Project == null ? Questions.Build(config, turn.Question, turn.Context, prior)
-                    : await Task.Run(()=>Questions.Build(config, turn.Question, turn.Context, prior),cancel.Token);
+                // Snapshot this chat on the UI thread. Neither a future queued
+                // question nor a later chat switch can change the inputs.
+                var candidates=ConversationMemory.Snapshot(history,turn,retry,
+                    SharesRestored && turn.Scope==options.Scope ? currentChat.Reopened:null);
+                var (prompt,memory)=await Task.Run(()=>
+                {
+                    var thread=ConversationMemory.Select(candidates,turn.Question,turn.Context,config.Remote);
+                    return (Questions.Build(config,turn.Question,turn.Context,thread?.Lookup),thread);
+                },cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
                 if(!turn.Demo && config.Project?.Strict!=true && turn.Scope==options.Scope && currentChat.Reading.Enabled)
                 {
-                    var pages=currentChat.Reading.ForQuestion(turn.Question,turn.Context,prior,prompt);
+                    var pages=currentChat.Reading.ForQuestion(turn.Question,turn.Context,memory?.Lookup,prompt);
                     if(pages.Length>0)
                         prompt=ChatResearch.Ground(prompt,pages,turn.Question,config);
                 }
@@ -159,13 +163,25 @@ public partial class MainWindow
                 else if(config.Structured && prompt.Facts.Length==0)
                     turn.Measurements = new CheckFigures(turn.Question+"\n"+turn.Context);
                 if (current == turn) UpdateAnswer();
-                if (config.Remote) await OnlineAnswer.AnswerAsync(config, prompt, Delta, cancel.Token);
+                int usedRounds=0;
+                var enriched=memory?.Attach(prompt,config,out usedRounds)??prompt;
+                if (config.Remote) await OnlineAnswer.AnswerAsync(config, enriched, Delta, cancel.Token);
                 else
                 {
-                    await brain.AnswerAsync(prompt.System, prompt.User, Delta, cancel.Token, config.Detailed ? 250 : 130);
+                    Task Answer(Prompt request)=>brain.AnswerAsync(request.System,request.User,Delta,cancel.Token,config.Detailed?250:130);
+                    try { await Answer(enriched); }
+                    catch(LocalBrain.PromptTooLong) when(enriched!=prompt && turn.Buffer.Length==0)
+                    {
+                        // The native tokenizer is authoritative. Drop optional
+                        // history, never the question or the project evidence.
+                        cancel.Token.ThrowIfCancellationRequested();
+                        usedRounds=0;
+                        await Answer(prompt);
+                    }
                     isWarm = true;
                 }
                 cancel.Token.ThrowIfCancellationRequested();
+                turn.UsedRounds=usedRounds;
                 turn.State = "已完成";
             }
         }
@@ -237,6 +253,8 @@ public partial class MainWindow
         if (next) Status.Text="下一题准备中";
         else if (retaining) Status.Text=generating ? "更新中 · 暂显原答" : t.State+" · 仍为原答";
         else if (t.Revised && t.State=="已完成" && !t.MissingFigure) Status.Text="已更新回答";
+        else if (!stealth && !generating && !t.MissingFigure && t.State=="已完成" && t.UsedRounds>0)
+            Status.Text+=$"  ·  参考 {t.UsedRounds} 轮";
         if ((next || retaining) && t.Error.Length==0) LabelInk(Status,"Sea");
         Status.ToolTip = next ? "已收到新问题，回答就绪后自动显示。" : retaining ? "当前显示的是补充前的回答。" :
             t.State == "已完成" ? $"首字用时 {t.First.TotalSeconds:0.00} 秒" : Status.Text;
@@ -290,7 +308,7 @@ public partial class MainWindow
     }
     private void RetryClick(object sender, RoutedEventArgs e)
     {
-        if (current is { } t) Ask(t.Question, "重新生成", t.Scope==options.Scope?t.Context:"", false, t.Demo);
+        if (current is { } t) Ask(t.Question, "重新生成", t.Scope==options.Scope?t.Context:"", false, t.Demo,t);
     }
     private void PutQuestion(string text) { Input.Text = text; Input.Focus(); Input.SelectAll(); }
     private void EditQuestion(object sender, RoutedEventArgs e) { if (current != null) PutQuestion(current.Question); }
@@ -344,7 +362,7 @@ public partial class MainWindow
     private void ClearClick(object sender, RoutedEventArgs e)
     {
         if (session != null) return;
-        if (MessageBox.Show(this, "清除本次转写、提问和回答？已添加的背景资料会保留。", "清空会话", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(this, "清除当前聊天的转写、问答和输入草稿？已添加的项目资料会保留。\n\n开启自动保存后，本机保存的这条聊天也会同步清空上述内容。", "清空会话", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
         ResetSession();
     }
     internal void ResetSession(bool switching=false)
@@ -361,6 +379,8 @@ public partial class MainWindow
         if(!switching)
         {
             speech.Clear(); history.Clear();
+            currentChat.HistoryApiScope=null;
+            currentChat.Reopened.Clear();
             if(!currentChat.Named) currentChat.Name="";
             currentChat.Selected=null;
             currentChat.Draft="";
@@ -385,5 +405,6 @@ public partial class MainWindow
         Intro.Visibility = StarterScroll.Visibility = Visibility.Visible;
         QuestionFrame.Visibility = AnswerTools.Visibility = Working.Visibility = Output.Visibility = Visibility.Collapsed;
         UpdateOptions(); AudioControls(); Notify();
+        if(!switching && !swapping && !closing) FlushClearedChat();
     }
 }

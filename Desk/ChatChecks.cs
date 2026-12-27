@@ -14,12 +14,15 @@ public partial class MainWindow
     private async Task VerifyChats(string folder,Action<string> log)
     {
         PublicTermsChecks.Run(log);
+        VerifyConversationMemory(log);
         AnswerServiceStoreChecks.Run(folder,log);
         VerifyModelSwitch(folder,log);
         await VerifyResearch(folder,log);
         CapturePrivacyChecks.Run(log);
         await OnlineAnswerChecks.RunAsync(log);
         await ChatArchiveChecks.RunAsync(folder,log);
+        await VerifyAutoSave(folder,log);
+        await VerifyRestoredApiAccess(folder,log);
         var isolated=new MainWindow{ShowActivated=false,ShowInTaskbar=false};
         try { await isolated.CheckWindowChats(folder,log); }
         finally { isolated.Close(); PreviewLook(look); }
@@ -106,7 +109,7 @@ public partial class MainWindow
         Verify(currentChat!=former && currentChat.Id==former.Id && !options.Remote && !options.AllowProjectApi && options.Key=="" &&
             options.Project!=null && options.Project.Select("联合索引","",false).Length>0 && current?.Answer==a.Answer &&
             current.DirectOnly && Input.Text=="草稿 A" && selectedContextReset(),"encrypted reopen with no service or stale continuation");
-        bool selectedContextReset()=>speech.Count==1 && speech[0].Scope!=options.Scope && lastSpoken==null && current!.Scope!=options.Scope;
+        bool selectedContextReset()=>speech.Count==1 && speech[0].Scope!=options.Scope && lastSpoken==null && current!.Scope==options.Scope && current.Config==null;
         Notify();
         log("PASS separate questions, retrieval caches, per-chat draft/answer, encrypted restart without key or API authorization");
         Save("chat-min",842,521);

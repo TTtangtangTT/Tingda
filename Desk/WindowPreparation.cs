@@ -148,6 +148,9 @@ public partial class MainWindow
             generation?.Cancel();
             if(providerChanged || outboundChanged) consented=false;
             cfg=cfg with { Scope=options.Scope+1 };
+            currentChat.HistoryApiScope=null;
+            if(newMaterials || options.Project?.Strict!=cfg.Project?.Strict)
+                currentChat.Reopened.Clear();
             if(newMaterials || outboundChanged || providerChanged || options.Project?.Strict!=cfg.Project?.Strict)
                 currentChat.AutoAttempted=false;
         }
@@ -166,6 +169,8 @@ public partial class MainWindow
         if(reading.ReviewingRemote && (providerChanged || outboundChanged) && !researchChanged)reading.Pause();
         TouchChat();
         UpdateOptions();
+        if(!stealth && CanUseRestored && (outboundChanged || providerChanged))
+            Notify("恢复的问答暂未分享。要接着问，可在「聊天」中允许当前 API 参考恢复的问答。");
         if(current!=null) UpdateAnswer();
         if(options.Project!=null) PrepareChat();
         WarmWebIfIdle();

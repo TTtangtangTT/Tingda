@@ -10,6 +10,7 @@ namespace EchoDesk;
 /// <summary>Single-session, offline Qwen inference. No server, child process or files per prompt.</summary>
 internal sealed class LocalBrain : IDisposable
 {
+    internal sealed class PromptTooLong() : InvalidOperationException("本次内容超过本地模型的上下文长度。请精简问题或背景后重试。") { }
     internal const string ModelId = "Qwen3-4B-Instruct-2507";
     internal const string Quantization = "Q4_K_M";
     internal const string ModelName = ModelId + "-" + Quantization + ".gguf";
@@ -204,7 +205,7 @@ internal sealed class LocalBrain : IDisposable
         callbackError?.Throw();
         ct.ThrowIfCancellationRequested();
         if (atBoundary) return;
-        if (status == -3) throw new InvalidOperationException("本次内容超过本地模型的上下文长度。请精简问题或背景后重试。");
+        if (status == -3) throw new PromptTooLong();
         if (status is not (0 or 2)) throw new InvalidOperationException("本地推理未能完成。请精简问题后重试。");
         if (pendingStar) emit("*");
         if (!hasContent) throw new InvalidOperationException("本地模型没有返回内容。请补充问题或换一种问法。");

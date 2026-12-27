@@ -79,7 +79,7 @@ public partial class MainWindow
             var local=options;
             string message="";
             Verify(!EnableAnswerApi(text=>{message=text;return false;}) && options==local &&
-                message.Contains("api.example.com") && message.Contains("原文") && message.Contains("收费") &&
+                message.Contains("api.example.com") && message.Contains("原文") && message.Contains("最多 6 轮") && message.Contains("收费") &&
                 !message.Contains(api.Key),"declined permission makes no change");
             Verify(!EnableAnswerApi(_=>{answerService=null;return true;}) && options==local &&
                 ActiveAnswerService==null,"forgotten service cannot use a stale confirmation");

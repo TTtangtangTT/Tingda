@@ -1,6 +1,6 @@
 <Window x:Class="EchoDesk.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:EchoDesk" Title="听答 · 面试与答辩助手" Width="1070" Height="744" MinHeight="560" MinWidth="858" WindowStartupLocation="CenterScreen" Style="{StaticResource FrameStyle}"
- PreviewKeyDown="WindowKeys" Closed="CloseApp" AllowDrop="True" PreviewDragOver="ChatDragOver" PreviewDrop="ChatDrop">
+ PreviewKeyDown="WindowKeys" Closing="FlushBeforeClose" Closed="CloseApp" AllowDrop="True" PreviewDragOver="ChatDragOver" PreviewDrop="ChatDrop">
  <Grid x:Name="Root" Background="{DynamicResource Page}">
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
@@ -105,9 +105,11 @@
     <Button x:Name="NewChat" Click="NewChatClick" ToolTip="从空白聊天开始  Ctrl+N" Padding="10,6" Margin="6,0" FontSize="13">
      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" FontSize="13" Text="&#xE710;"/><TextBlock Text="新聊天" Margin="7,0,0,0"/></StackPanel>
     </Button>
-    <Button x:Name="SaveChat" Style="{StaticResource Flat}" Padding="8,6" Click="SaveChatClick" ToolTip="将当前聊天加密保存到本机，后续变更需再次保存  Ctrl+S">
-     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE74E;" FontSize="15"/><TextBlock x:Name="SaveLabel" Text="保存聊天" Margin="7,0,0,0"/></StackPanel>
-    </Button>
+    <Button x:Name="SaveChat" Style="{StaticResource IconButton}" Padding="7,6" Click="SaveChatClick"
+         Content="&#xE74E;" AutomationProperties.Name="立即保存聊天" AutomationProperties.AcceleratorKey="Ctrl+S" ToolTip="立即保存到本机　Ctrl+S"/>
+    <CheckBox x:Name="AutoSaveToggle" Style="{StaticResource OptionCheck}" Content="自动保存" VerticalAlignment="Center"
+         Margin="7,0,2,0" IsChecked="True" Click="ChangeAutoSave"
+         ToolTip="加密保存聊天、草稿和已应用的资料，下次启动继续。关闭后仅手动保存。"/>
     <Border Width="1" Margin="11,7,13,7" Background="{DynamicResource Edge}"/>
    </StackPanel>
    <Button x:Name="PrivateStart" Visibility="Collapsed" DockPanel.Dock="Left" Style="{StaticResource Primary}" Margin="0,0,10,0"
@@ -116,7 +118,11 @@
     <TextBlock x:Name="ProjectLabel" MaxWidth="220" TextTrimming="CharacterEllipsis"/>
    </Button>
    <Grid>
-    <TextBlock x:Name="ChatCaption" VerticalAlignment="Center" FontSize="14" FontWeight="DemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,5,0"/>
+    <DockPanel>
+     <TextBlock x:Name="SaveStatus" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="12" Margin="4,0,7,0"
+       Foreground="{DynamicResource Muted}" Visibility="{Binding ElementName=ChatCaption,Path=Visibility}"/>
+     <TextBlock x:Name="ChatCaption" VerticalAlignment="Center" FontSize="14" FontWeight="DemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,5,0"/>
+    </DockPanel>
     <TextBlock x:Name="PrivacyState" Visibility="Collapsed" VerticalAlignment="Center" Foreground="{DynamicResource Sea}" FontSize="12" TextWrapping="Wrap" LineHeight="18"/>
    </Grid>
   </DockPanel>
@@ -341,8 +347,16 @@
      </StackPanel>
      <StackPanel DockPanel.Dock="Bottom">
       <TextBlock x:Name="ArchiveStatus" Foreground="{DynamicResource Sea}" TextWrapping="Wrap" Margin="3,7,3,3" FontSize="13"/>
-      <Button x:Name="DrawerSave" Margin="0,6" Padding="8,7" Click="SaveChatClick" Content="保存当前聊天到本机"/>
-      <TextBlock Style="{StaticResource Caption}" Margin="3,2">临时聊天退出后清除。保存会将资料、转写和问答加密存到当前 Windows 账户，不含录音和密钥。更改后需再次保存。</TextBlock>
+      <StackPanel x:Name="RestoredAccess" Visibility="Collapsed" Margin="3,6,3,4">
+       <CheckBox x:Name="AllowRestored" Style="{StaticResource OptionCheck}" Content="允许 API 参考恢复的问答" Click="ChangeRestoredAccess"/>
+       <TextBlock x:Name="RestoredNote" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,2"/>
+      </StackPanel>
+      <DockPanel Margin="0,6">
+       <CheckBox x:Name="DrawerAutoSave" Style="{StaticResource OptionCheck}" Content="自动保存" VerticalAlignment="Center"
+                 IsChecked="True" Click="ChangeAutoSave" Margin="4,0,15,0"/>
+       <Button x:Name="DrawerSave" Padding="8,7" Click="SaveChatClick" Content="立即保存到本机"/>
+      </DockPanel>
+      <TextBlock x:Name="ArchiveHint" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="3,2"/>
      </StackPanel>
      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="ChatScroll">
       <StackPanel x:Name="ChatRows"/>

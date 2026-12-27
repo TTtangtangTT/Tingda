@@ -74,6 +74,7 @@ public partial class MainWindow : Window
             Answer = done ? draft.Trim() : draft;
             if (Readable || done && Error.Length==0 && State!="已停止" && Answer.Length>0) BeforeRevision=null;
         }
+        internal int UsedRounds;
         public TimeSpan First;
     }
     public MainWindow()
@@ -104,6 +105,10 @@ public partial class MainWindow : Window
         SourceMode.Visibility = ShowWhen(ProcessAudio.Supported);
         timer.Tick += Tick;
         timer.Start();
+        currentChat.Dirty=false;
+#if !VERIFICATION
+        Loaded += async (_, _) => await StartAutoSave();
+#endif
         Loaded += async (_, _) => await InitialSource();
         if (SystemParameters.WorkArea.Width < MinWidth || SystemParameters.WorkArea.Height < MinHeight) SetCompact(true);
     }
@@ -374,6 +379,7 @@ public partial class MainWindow : Window
     }
     private void Tick(object? sender, EventArgs e)
     {
+        TickAutoSave();
         if (session != null && running)
         {
             var elapsed = session.Elapsed;

@@ -25,7 +25,9 @@ internal sealed record Options(
 }
 internal sealed record Utterance(DateTimeOffset When, string Text, bool IsQuestion, string Context, bool Demo = false, int Scope = 0);
 internal sealed record Prompt(string System, string User, string Reference = "", string Facts = "", bool NoEvidence = false, string Direct = "");
-internal sealed record Prior(string Question, string Answer);
+// A lookup-only subject is a previous question, never an answer or a document.
+// Multi-turn excerpts are budgeted separately once all references are known.
+internal sealed record Prior(string Question, string Answer, bool LookupOnly=false);
 
 internal static partial class Questions
 {
@@ -110,25 +112,28 @@ internal static partial class Questions
         var scene = o.Scene switch
         {
             Scene.Defence => "你在参加论文答辩。涉及研究时，直接说明依据、结果和局限。",
-            Scene.Technical => "像和同事讨论技术问题一样回答。讲清原理、怎么做或怎么验证。",
+            Scene.Technical => "像和同事讨论技术问题一样回答。只回答对方问的部分。讨论方案时说明适用条件，不假设业务规律或实测结果。",
             Scene.General => "你正在和同事进行专业交流。直接回答对方。",
             _ => "你是正在面试的候选人。请直接用自然口语回答面试官的问题。"
         };
         string format = o.Detailed
             ? "先回答问题，再说明原因或做法。需要时举一个例子，控制在250字内。"
-            : "用两三句口语直接回答，先说结论，再用具体原理或做法解释。尽量在130字内。";
+            : "先用一句话直接回答，需要解释时再补一两句。尽量在130字内。";
         var system = scene + format + "简体中文纯文本，不加标题或占位符，不寒暄，不重复问题。技术问题可使用通用知识。个人经历、研究结果和数据以资料为准，未提及的事实请省略。";
-        bool follow=prior!=null && !IsIntroduction(question) && !ProjectLibrary.GeneralProject(question)
-            && (Referring().IsMatch(question) || Elliptic(question));
+        bool follow=prior!=null && !IsIntroduction(question) && (prior.LookupOnly ||
+            !ProjectLibrary.GeneralProject(question) && (Referring().IsMatch(question) || Elliptic(question)));
         var sb = new StringBuilder();
         var reference="";
         var facts="";
         if (o.Project is { } project && !string.IsNullOrWhiteSpace(question))
         {
-            // Later questions can refer to the subject of the previous question,
-            // but never use a generated answer as evidence.
+            // Scope a dependent question to its original subject even if a
+            // generic query like "它的时延是多少" matches several files.
+            // Neither retrieval nor the original-only answer uses old replies.
             var lookup=follow ? context + " " + Questions.Limit(prior!.Question,155) : context;
-            var hits=project.Select(question,lookup,o.Remote);
+            var search=prior is {LookupOnly:true} && follow && !Elliptic(question)
+                ? question+" "+Questions.Limit(prior.Question,155):question;
+            var hits=project.Select(search,lookup,o.Remote);
             if(hits.Length==0 && project.Strict) return new("","","","",true);
             if(hits.Length>0)
             {
@@ -166,7 +171,7 @@ internal static partial class Questions
             system+=facts.Length==0
                 ? "只写两行。第一行直接回答，第二行说明原理或可行做法。没有项目材料，禁止声称做过实验、测试、项目或取得任何数值效果。不写编号和标题。"
                 : "第一行直接作答，第二行写做法或依据，原文给出实测结果或局限时才写第三行。每行只写一个要点，不写编号或标题。";
-        if (follow)
+        if (follow && !prior!.LookupOnly)
         {
             sb.AppendLine("上一问：" + Limit(prior!.Question, 160));
             if (o.Project?.Strict!=true) sb.AppendLine("上一答（仅用于理解追问）：" + Limit(prior.Answer, 195));

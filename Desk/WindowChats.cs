@@ -21,6 +21,13 @@ public partial class MainWindow
         internal AutoMode Mode;
         internal bool Saved, Dirty, AutoAttempted, Named;
         internal long Revision;
+        internal Guid DiskRevision;
+        internal int Writing;
+        internal bool Deleting, Conflict, Temporary;
+        // Only turns present on disk at open time, never a permission on disk.
+        internal readonly HashSet<Turn> Reopened=[];
+        internal int? HistoryApiScope;
+        internal string SaveError="";
         internal string Title => Name.Length>0 ? Name : "新聊天";
     }
     private Chat currentChat=new();
@@ -38,14 +45,17 @@ public partial class MainWindow
     private void UpdateChatBar()
     {
         if(ChatCaption==null || closing) return;
-        ChatCaption.Text=(currentChat.Name.Length==0 ? "未命名聊天" : currentChat.Name) +
-            (currentChat.Saved ? currentChat.Dirty?"  ·  有更改":"  ·  已保存":"  ·  临时");
+        UpdateSaveControls();
+        RefreshRestoredAccess();
+        ChatCaption.Text=currentChat.Name!=""?currentChat.Name:
+            string.IsNullOrWhiteSpace(Input?.Text)?"未命名聊天":"未发送的草稿";
+        SaveStatus.Text=SaveState(currentChat);
+        LabelInk(SaveStatus,currentChat.SaveError==""?"Muted":"AlertInk");
         ChatCaption.ToolTip=stealth?null:ChatCaption.Text;
-        bool canSwitch=session==null && !chatBusy && !stealth;
+        bool canSwitch=session==null && !chatBusy && !readingChatSettings && !stealth;
         NewChat.IsEnabled=DrawerNew.IsEnabled=canSwitch;
         NewChat.ToolTip=session!=null?"停止收听后可切换聊天":"从空白聊天开始  Ctrl+N";
-        SaveChat.IsEnabled=DrawerSave.IsEnabled=OpenChats.IsEnabled=RenameChat.IsEnabled=!chatBusy && !stealth;
-        SaveLabel.Text=currentChat.Saved?"更新保存":"保存聊天";
+        SaveChat.IsEnabled=DrawerSave.IsEnabled=OpenChats.IsEnabled=RenameChat.IsEnabled=!chatBusy && !readingChatSettings && !stealth;
         ProjectStatus.Visibility=ShowWhen(!compact && options.Project!=null);
         ProjectLabel.Text="";
         ProjectStatus.ToolTip=null;
@@ -64,19 +74,22 @@ public partial class MainWindow
                 "\n查看原文与项目概览";
         }
     }
+    private static string SuggestedTitle(ProjectLibrary? project,Chat chat)
+    {
+        string? name=project?.Files.FirstOrDefault()?.Name is {} file ?
+            Path.GetFileNameWithoutExtension(file) : chat.Turns.FirstOrDefault(t=>!t.Demo)?.Question ??
+            (project!=null?"我的项目":chat.Speech.FirstOrDefault(s=>!s.Demo)?.Text);
+        return name==null?"":Questions.Limit(name.ReplaceLineEndings(" ").Trim(),30);
+    }
     private void TouchChat()
     {
         if(swapping || closing) return;
-        if(currentChat.Name.Length==0)
-        {
-            string? name=options.Project?.Files.FirstOrDefault()?.Name is {} file ?
-                Path.GetFileNameWithoutExtension(file) : history.FirstOrDefault()?.Question ??
-                (options.Project!=null?"我的项目":speech.FirstOrDefault()?.Text);
-            if(name!=null) currentChat.Name=Questions.Limit(name.ReplaceLineEndings(" ").Trim(),30);
-        }
+        if(currentChat.Name.Length==0) currentChat.Name=SuggestedTitle(options.Project,currentChat);
         currentChat.Updated=DateTimeOffset.Now;
         currentChat.Revision++;
         currentChat.Dirty=true;
+        if(autoReady && !autoSave)currentChat.Temporary=true;
+        ScheduleAutoSave();
         UpdateChatBar();
     }
     private void RememberCurrent()
@@ -87,7 +100,7 @@ public partial class MainWindow
         currentChat.Mode=Policy;
     }
 
-    private void SwitchChat(Chat next)
+    private void SwitchChat(Chat next,bool resumed=false)
     {
         if(currentChat==next || session!=null || stealth || closing) return;
         swapping=true;
@@ -102,10 +115,13 @@ public partial class MainWindow
                 active.RefreshAnswer();
                 active.State="已停止";
             }
+            DropPending();
+            FlushClearedChat();
             audioVersion++;
             consented=false;
             ResetSession(true);
             currentChat=next;
+            if(autoReady && !autoSave)next.Temporary=true;
             if(!chats.Contains(next)) chats.Add(next);
             options=next.Settings;
             ResumeWeb();
@@ -129,13 +145,15 @@ public partial class MainWindow
             if(options.Project!=null) PrepareChat();
         }
         finally { swapping=false; }
+        if(!resumed)RememberOpenChat();
+        if(currentChat.Dirty)ScheduleAutoSave();
         HideChats();
         UpdateChatBar();
         Input.Focus();
     }
     private void NewChatClick(object sender,RoutedEventArgs e)
     {
-        if(stealth || chatBusy) return;
+        if(stealth || chatBusy || readingChatSettings) return;
         if(session!=null) { ChatMessage("停止收听后再切换聊天。"); return; }
         // An unapproved project must not turn on remote answering in a blank chat.
         var blank=options with { Project=null, Scope=0, AllowProjectApi=false, Remote=options.UsesApi };
@@ -146,28 +164,41 @@ public partial class MainWindow
     {
         active?.RefreshAnswer();
         RememberCurrent();
-        var saved=history.Select(t=>new SavedTurn(t.Question,t.Source,t.Time,t.Demo,t.Remote,t.DirectOnly,t.Scope,
+        var turns=history.Where(t=>!t.Demo).ToArray();
+        var saved=turns.Select(t=>new SavedTurn(t.Question,t.Source,t.Time,t.Demo,t.Remote,t.DirectOnly,t.Scope,
             t.Topic,t.Answer,t.State,t.Reference,t.Revised,t.Direct,t.MissingFigure)).ToArray();
-        return new(currentChat.Id,currentChat.Title,DateTimeOffset.Now,options.Scene,Policy,options.Scope,
-            options.Project,speech.ToArray(),saved,current==null?-1:history.IndexOf(current),Input.Text);
+        string title=currentChat.Name.Length==0 && !string.IsNullOrWhiteSpace(Input.Text)?"未发送的草稿":currentChat.Title;
+        return new(currentChat.Id,title,DateTimeOffset.Now,options.Scene,Policy,options.Scope,
+            options.Project,speech.Where(s=>!s.Demo).ToArray(),saved,current==null?-1:Array.IndexOf(turns,current),Input.Text);
     }
     private static Chat Restore(SavedChat saved)
     {
         // No live service, permission, queued requests or continuation state survives a restart.
         var result=new Chat { Id=saved.Id,Name=saved.Title,Saved=true,Named=true,Updated=saved.Updated,Mode=saved.Mode,
-            Draft=saved.Draft,Settings=new Options(saved.Scene,saved.Project,Scope:saved.Scope+1) };
+            DiskRevision=saved.DiskRevision,Draft=saved.Draft,Settings=new Options(saved.Scene,saved.Project,Scope:saved.Scope+1) };
         result.Speech.AddRange(saved.Speech);
         foreach(var t in saved.Turns)
         {
-            var settings=new Options(t.Topic,Remote:t.Remote,Scope:t.Scope);
+            // Only completed turns within the last material/permission boundary
+            // may seed local follow-ups. Transcripts keep their historical scope.
+            int scope=t.Scope==saved.Scope && t.State=="已完成" && !t.Demo?result.Settings.Scope:t.Scope;
+            var settings=new Options(t.Topic,Remote:t.Remote,Scope:scope);
             var turn=new Turn(t.Question,t.Source,"",settings,t.Demo,t.DirectOnly)
             {
                 Time=t.Time,Answer=t.Answer,Reference=t.Reference,State=t.State,Config=null,
                 Revised=t.Revised,Direct=t.Direct,MissingFigure=t.MissingFigure
             };
             result.Turns.Add(turn);
+            if(t.Scope==saved.Scope && t.State=="已完成" && !t.Demo)
+                result.Reopened.Add(turn);
         }
         if(saved.Selected>=0) result.Selected=result.Turns[saved.Selected];
+        var suggested=SuggestedTitle(saved.Project,result);
+        if(saved.Title==suggested || (suggested=="" && saved.Title is "新聊天" or "未发送的草稿"))
+        {
+            result.Named=false;
+            result.Name=suggested;
+        }
         return result;
     }
 
@@ -177,9 +208,43 @@ public partial class MainWindow
         if(ChatOverlay.Visibility==Visibility.Visible) ArchiveStatus.Text=message;
         else Notify(message);
     }
+
+    private bool CanUseRestored => options.UsesApi && currentChat.Reopened.Count>0;
+    private bool SharesRestored => CanUseRestored && currentChat.HistoryApiScope==options.Scope;
+    private void RefreshRestoredAccess()
+    {
+        RestoredAccess.Visibility=ShowWhen(CanUseRestored);
+        AllowRestored.IsChecked=SharesRestored;
+        AllowRestored.IsEnabled=!chatBusy && !stealth;
+        RestoredNote.Text=CanUseRestored?
+            $"启用后，后续提问可向 {new Uri(options.Endpoint).Authority} 发送本聊天最多 6 轮相关问答节选。仅本次有效。":"";
+    }
+    private void ChangeRestoredAccess(object sender,RoutedEventArgs e)
+    {
+        if(CanUseRestored && !chatBusy && !stealth && ChatOverlay.Visibility==Visibility.Visible)
+        {
+            bool enabled=AllowRestored.IsChecked==true;
+            if(active!=null || pending.Count>0 || session!=null)
+                ChatMessage("请在停止收听、回答完成后再更改。");
+            else
+            {
+                // A reply generated while sharing may quote the restored chat.
+                // Begin a fresh context when the user withdraws this consent.
+                if(!enabled && SharesRestored)
+                {
+                    options=options with {Scope=options.Scope+1};
+                    lastSpoken=null;
+                    TouchChat();
+                }
+                currentChat.HistoryApiScope=enabled?options.Scope:null;
+                ChatMessage(enabled?"已允许参考恢复的问答，勾选时不会发送内容。":"已停止分享。后续问答从新上下文开始。");
+            }
+        }
+        RefreshRestoredAccess();
+    }
     private async Task ArchiveWork(Func<CancellationToken,Task> action)
     {
-        if(chatBusy || stealth || closing) return;
+        if(chatBusy || stealth || closing || readingChatSettings) return;
         chatBusy=true;
         ChatRows.IsEnabled=false;
         UpdateChatBar();
@@ -187,7 +252,7 @@ public partial class MainWindow
         catch(OperationCanceledException) when(closing) {}
         catch(Exception ex)
         {
-            ChatMessage(ex is InvalidDataException or InvalidOperationException ? ex.Message :
+            ChatMessage(ex is InvalidDataException or InvalidOperationException or ChatConflict ? ex.Message :
                 "无法读写本机聊天。请检查账户、目录权限和剩余空间。");
         }
         finally
@@ -206,22 +271,14 @@ public partial class MainWindow
     {
         TouchChat();
         if(currentChat.Name.Length==0) currentChat.Name="聊天 "+DateTime.Now.ToString("MM-dd HH:mm");
-        var snapshot=Snapshot();
-        long revision=currentChat.Revision;
-        var storage=Archive;
         ChatMessage("正在加密保存…");
-        await Task.Run(()=>storage.Save(snapshot,ct),ct);
-        if(closing) return;
-        currentChat.Saved=true;
-        if(currentChat.Revision==revision && active==null && pending.Count==0) currentChat.Dirty=false;
-        stored.RemoveAll(x=>x.Id==snapshot.Id);
-        stored.Add(new(snapshot.Id,snapshot.Title,snapshot.Updated));
-        ChatMessage(active!=null || pending.Count!=0?"已保存当前片段，回答完成后请再次保存。":
-            currentChat.Dirty?"保存时又有新内容，请再次保存。":"已加密保存到本机。后续更改需再次保存。");
+        await SaveSnapshot(false,ct);
+        if(!closing && currentChat.SaveError.Length==0)
+            ChatMessage(!currentChat.Dirty?"已加密保存到本机。":AutoFor(currentChat)?"已保存当前内容，后续更改会自动保存。":"已保存当前内容，后续更改需手动保存。");
     });
     private async void ShowChats(object sender,RoutedEventArgs e)
     {
-        if(stealth || chatBusy) return;
+        if(stealth || chatBusy || readingChatSettings) return;
         ChatOverlay.Visibility=Visibility.Visible;
         RenameBox.Text=currentChat.Title;
         ArchiveStatus.Text="正在读取本机聊天…";
@@ -247,14 +304,13 @@ public partial class MainWindow
         {
             var item=chats.Find(c=>c.Id==row.Id);
             bool selected=row.Id==currentChat.Id;
-            bool saved=item?.Saved??true;
-            string state=saved?(item?.Dirty==true?"有更改":"已保存"):"临时";
+            string state=item==null?"已保存":SaveState(item);
             var dock=new DockPanel{Margin=new(0,3,0,2)};
             var remove=new Button{ Style=(Style)FindResource("IconButton"),Content="\uE74D",ToolTip="删除此聊天",VerticalAlignment=VerticalAlignment.Center,
                 IsEnabled=session==null };
             System.Windows.Automation.AutomationProperties.SetName(remove,"删除 "+row.Title);
             DockPanel.SetDock(remove,Dock.Right);
-            remove.Click+=async (_,_)=>await DeleteChat(row,saved);
+            remove.Click+=async (_,_)=>await DeleteChat(row);
             dock.Children.Add(remove);
             var title=new TextBlock{Text=row.Title,TextTrimming=TextTrimming.CharacterEllipsis,FontSize=14,FontWeight=FontWeights.SemiBold};
             LabelInk(title,selected?"Sea":"Ink");
@@ -287,18 +343,27 @@ public partial class MainWindow
             }
         });
     }
-    private async Task DeleteChat(ChatStub row,bool saved)
+    private async Task DeleteChat(ChatStub row)
     {
         if(chatBusy || session!=null || stealth) return;
-        string extra=saved?"也会删除本机保存的聊天和其中的资料副本。":"";
-        if(MessageBox.Show(this,$"删除「{row.Title}」？{extra}原始文件不受影响。","删除聊天",MessageBoxButton.OKCancel,
+        if(MessageBox.Show(this,$"删除「{row.Title}」？本机保存的聊天和其中的资料副本也会删除，原始文件不受影响。","删除聊天",MessageBoxButton.OKCancel,
             MessageBoxImage.Warning, MessageBoxResult.Cancel)!=MessageBoxResult.OK) return;
-        await ArchiveWork(async ct=>
+        await RemoveChat(row);
+    }
+    private Task RemoveChat(ChatStub row)=>ArchiveWork(async ct=>
+    {
+        var old=chats.Find(c=>c.Id==row.Id);
+        if(old!=null)old.Deleting=true;
+        try
         {
-            if(saved) { var storage=Archive; await Task.Run(()=>storage.Delete(row.Id),ct); }
-            if(closing) return;
+            // Even an unsaved row may have a pending first save. Drain it
+            // before deleting and block all later snapshots for this chat.
+            await writes;
+            var storage=Archive;
+            Guid expected=old?.DiskRevision??row.DiskRevision;
+            if(expected!=Guid.Empty)await Task.Run(()=>storage.Delete(row.Id,expected),ct);
+            if(closing)return;
             stored.RemoveAll(s=>s.Id==row.Id);
-            var old=chats.Find(c=>c.Id==row.Id);
             if(old!=null)
             {
                 if(old==currentChat) SwitchChat(chats.Where(c=>c!=old).OrderByDescending(c=>c.Updated).FirstOrDefault()??new Chat());
@@ -306,8 +371,16 @@ public partial class MainWindow
                 chats.Remove(old);
             }
             ChatMessage("已删除聊天。");
-        });
-    }
+        }
+        finally
+        {
+            if(old!=null)
+            {
+                old.Deleting=false;
+                if(old==currentChat && old.Dirty)ScheduleAutoSave();
+            }
+        }
+    });
     private void RenameKey(object sender,KeyEventArgs e)
     {
         if(e.Key==Key.Enter) { e.Handled=true; RenameChatClick(sender,e); }
@@ -320,13 +393,13 @@ public partial class MainWindow
         currentChat.Name=text;
         currentChat.Named=true;
         TouchChat(); RenderChats();
-        ArchiveStatus.Text=currentChat.Saved?"已修改名称，请再次保存。":"已修改名称。";
+        ArchiveStatus.Text=AutoFor(currentChat)?"已修改名称。":"已修改名称。按 Ctrl+S 保存。";
     }
     private void DismissChats(object sender,MouseButtonEventArgs e) => HideChats();
     private void HideChatsClick(object sender,RoutedEventArgs e) => HideChats();
     private void HideChats()
     {
-        if(ChatOverlay.Visibility!=Visibility.Visible) return;
+        if(ChatOverlay.Visibility!=Visibility.Visible || currentChat.Deleting) return;
         ChatOverlay.Visibility=Visibility.Collapsed;
         ChatRows.Children.Clear();
         RenameBox.Clear();

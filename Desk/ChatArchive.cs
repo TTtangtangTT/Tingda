@@ -13,13 +13,17 @@ internal sealed record SavedTurn(string Question, string Source, DateTimeOffset 
     bool DirectOnly, int Scope, Scene Topic, string Answer, string State, string Reference, bool Revised,
     bool Direct, bool MissingFigure);
 internal sealed record SavedChat(Guid Id, string Title, DateTimeOffset Updated, Scene Scene, AutoMode Mode,
-    int Scope, ProjectLibrary? Project, Utterance[] Speech, SavedTurn[] Turns, int Selected, string Draft);
-internal sealed record ChatStub(Guid Id, string Title, DateTimeOffset Updated);
+    int Scope, ProjectLibrary? Project, Utterance[] Speech, SavedTurn[] Turns, int Selected, string Draft,
+    Guid DiskRevision = default);
+internal sealed record ChatStub(Guid Id, string Title, DateTimeOffset Updated)
+{
+    [JsonIgnore] internal Guid DiskRevision { get; init; }
+}
 
-// Called on a worker only for conversations the user elects to keep. Each save is
+// Called on a worker for automatic and manual saves. Each save is
 // one atomic file: version, encrypted header length, encrypted header, encrypted
 // body. A fresh revision binds the two DPAPI blocks even across saves of one ID.
-internal sealed class ChatArchive(string root)
+internal sealed partial class ChatArchive(string root)
 {
     private readonly string folder = Path.GetFullPath(root);
     private const string Extension = ".tdchat";
@@ -56,7 +60,8 @@ internal sealed class ChatArchive(string root)
             try
             {
                 using var stream = Open(PathFor(id));
-                result.Add(ReadHeader(stream, id, ct).Info);
+                var header = ReadHeader(stream, id, ct);
+                result.Add(header.Info with { DiskRevision = header.Revision });
             }
             catch (FileNotFoundException) { /* deleted between enumeration and open */ }
             catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -68,7 +73,7 @@ internal sealed class ChatArchive(string root)
         return result.OrderByDescending(s => s.Updated).ThenBy(s => s.Id).ToArray();
     }
 
-    internal void Save(SavedChat chat, CancellationToken ct)
+    internal Guid Save(SavedChat chat, CancellationToken ct, Guid? expected = null, bool automatic = false)
     {
         ct.ThrowIfCancellationRequested();
         string path = PathFor(chat.Id);
@@ -98,12 +103,15 @@ internal sealed class ChatArchive(string root)
                 f.Write(body);
                 f.Flush(true);
             }
-            bool replace = OwnFile(path, chat.Id, ct);
+            using var commit = new CommitLock();
+            if (automatic && !ReadResume(ct).Enabled) throw new AutoSaveDisabled();
+            bool replace = OwnFile(path, chat.Id, ct, expected);
             if (!replace && Ids(ct).Take(MaxChats).Count() == MaxChats)
                 throw new InvalidDataException("本机已保留 1000 个聊天，请先移除不再需要的聊天。");
             ct.ThrowIfCancellationRequested();
             File.Move(stage, path, replace);
             created = false;
+            return revision;
         }
         finally { if (created) File.Delete(stage); }
     }
@@ -132,25 +140,29 @@ internal sealed class ChatArchive(string root)
         }
         ct.ThrowIfCancellationRequested();
         return new(id, header.Info.Title, header.Info.Updated, data.Scene, data.Mode, data.Scope, project,
-            data.Speech, data.Turns.Select(HistoryOnly).ToArray(), data.Selected, data.Draft);
+            data.Speech, data.Turns.Select(HistoryOnly).ToArray(), data.Selected, data.Draft, header.Revision);
     }
 
-    internal void Delete(Guid id)
+    internal void Delete(Guid id, Guid? expected = null)
     {
         string path = PathFor(id);
-        if (FolderExists() && OwnFile(path, id, CancellationToken.None)) File.Delete(path);
+        using var commit = new CommitLock();
+        if (FolderExists() && OwnFile(path, id, CancellationToken.None, expected)) File.Delete(path);
     }
 
     // Reject links and foreign files before deleting or replacing a previous save.
-    private static bool OwnFile(string path, Guid id, CancellationToken ct)
+    private static bool OwnFile(string path, Guid id, CancellationToken ct, Guid? expected)
     {
+        Guid actual = Guid.Empty;
         try
         {
             using var f = Open(path);
-            ReadHeader(f, id, ct);
-            return true;
+            actual = ReadHeader(f, id, ct).Revision;
         }
-        catch (FileNotFoundException) { return false; }
+        catch (FileNotFoundException) {}
+        if (expected.HasValue && expected.Value != actual)
+            throw new ChatConflict();
+        return actual != Guid.Empty;
     }
 
     private static FileStream Open(string path)
@@ -278,7 +290,7 @@ internal sealed class ChatArchive(string root)
     private static void Check(Content data, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (!Enum.IsDefined(data.Scene) || !Enum.IsDefined(data.Mode) || data.Scope < 0 ||
+        if (!Enum.IsDefined(data.Scene) || !Enum.IsDefined(data.Mode) || data.Scope is < 0 or int.MaxValue ||
             data.Speech == null || data.Turns == null || data.Draft == null ||
             data.Selected < -1 || data.Selected >= data.Turns.Length) throw Invalid();
         if (data.Speech.Length > 50_000 || data.Turns.Length > 10_000 || data.Draft.Length > 8192) throw TooLarge();

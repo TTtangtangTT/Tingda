@@ -1,4 +1,4 @@
-# 听答 v1.4.1 构建与测试
+# 听答 v1.5.0 构建与测试
 
 只改 C# 或 XAML 时，准备好编译依赖就能生成程序并跑五组测试。需要实际转写、在本机生成回答或验证完整应用时，再准备运行文件。
 
@@ -40,7 +40,7 @@
 
 ## 3. 配合 Windows 运行包构建
 
-下载[听答 Windows x64 运行包](https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip)，解压到可写目录。链接指向最新版，复现旧版时请选与源码版本一致的运行包。把下面的 `$app` 改为直接包含 `听答 1.4.1.exe`、`speech/`、`brain/` 和 `licenses/` 的目录。
+下载[听答 Windows x64 运行包](https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip)，解压到可写目录。链接指向最新版，复现旧版时请选与源码版本一致的运行包。把下面的 `$app` 改为直接包含 `听答 1.5.exe`、`speech/`、`brain/` 和 `licenses/` 的目录。
 
 ```powershell
 $app = 'D:\听答'
@@ -51,7 +51,7 @@ $app = 'D:\听答'
 
 GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB 的 Qwen 回答模型需单独准备**。仅转写和使用外部接口回答时可跳过。
 
-要在本机回答或执行完整验证，请打开 **`$app` 里的「听答 1.4.1.exe」**，点击「获取模型」→「下载回答模型」。已有文件可点「选取已有文件」。听答先校验，再把文件放入当前程序旁的 `brain/`。若在构建前完成安装，上述构建会一并复制模型。若已安装在 `build/app`，可把 `$app` 改为该目录的绝对路径用于下一节的验证。
+要在本机回答或执行完整验证，请打开 **`$app` 里的「听答 1.5.exe」**，点击「获取模型」→「下载回答模型」。已有文件可点「选取已有文件」。听答先校验，再把文件放入当前程序旁的 `brain/`。若在构建前完成安装，上述构建会一并复制模型。若已安装在 `build/app`，可把 `$app` 改为该目录的绝对路径用于下一节的验证。
 
 ## 4. 完整离线验证
 
@@ -65,19 +65,47 @@ GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB �
 
 隐身模式测试使用未显示的自有窗口，验证捕获排除标志的设置、回读、失效遮挡、退出恢复和内置音频流程，不录制桌面。若操作系统不支持该功能，日志会标明跳过对应的系统检查。特定会议软件的共享画面需在该软件中另行核对。
 
-聊天和接口测试使用隔离目录、虚构项目和本机回环服务，覆盖保存与重新打开、资料隔离、后台整理概览、授权撤销以及流式和非流式响应。测试程序不会读取实际的聊天目录或真实 API 密钥。
+聊天和接口测试使用隔离目录、虚构项目和本机回环服务。测试覆盖输入防抖、快速退出恢复、存档冲突、临时聊天、删除、跨聊天隔离、历史记录筛选、改口纠正、上下文长度、资料授权和流式响应。测试程序不会读取实际的聊天目录或真实 API 密钥。
 
 无本地回答模型的测试以回环服务核对应用资料前的授权，以及合并整理概览和判断补查内容时的请求次数。测试还会检查模型切换、当前 Windows 账户加密读写、重启复用和删除配置。测试目录不支持创建符号链接时，日志会标明该项跳过。
 
-「联网分析」的离线自测使用模拟响应，覆盖开关、术语筛选、备用来源、引用和缓存隔离。v1.4.1 新增来源分类和重试检查。
+「联网分析」的离线自测使用模拟响应，覆盖开关、术语筛选、备用来源、引用和缓存隔离。同时检查来源分类和失败重试。
 
 - 分别核对「网页」与「内置参考」、「直接匹配」与「基础概念」，区分请求超时和没有可靠匹配。
 - 检查重试是否只查询暂无出处或仅有内置参考的条目，并保留已获取的网页。
 - 检查问答是否只复用已有参考、网页数据是否混入项目实测结果，以及「仅依据资料回答」能否停止分析。
 
+### 可选的跨进程续问验证
+
+完整验证生成 `build/check/听答.exe` 后，可以在本机用两个独立进程测试退出和恢复。测试使用临时目录内的合成问答、本机模型和当前 Windows 账户的加密存档。第一轮填入四组问题，改口后留下一条未发送的草稿，关闭窗口。下一进程恢复草稿并提问。查看最后的输出和 `resumed-answer.png`，检查回答是否沿用更正后的 20 秒和订单查询结果。程序会检查实际引用的轮数，生成文字需人工核对。
+
+```powershell
+$exe = (Resolve-Path -LiteralPath 'build/check/听答.exe').Path
+$report = Join-Path (Split-Path -Parent $exe) ('restart-' + [Guid]::NewGuid().ToString('N'))
+$oldPrefs = $env:ECHODESK_PREFS_DIR
+$oldWrite = $env:ECHODESK_SAVELOCAL_ONLY
+$oldRead = $env:ECHODESK_RESUMELOCAL_ONLY
+try {
+    $env:ECHODESK_PREFS_DIR = Join-Path $report 'isolated-appearance'
+    foreach ($phase in 'write','read') {
+        $env:ECHODESK_SAVELOCAL_ONLY = if ($phase -eq 'write') { '1' } else { '0' }
+        $env:ECHODESK_RESUMELOCAL_ONLY = if ($phase -eq 'read') { '1' } else { '0' }
+        $job = Start-Process -FilePath $exe -ArgumentList '--verify', ('"' + $report + '"') -WindowStyle Hidden -PassThru -Wait
+        Get-Content -LiteralPath (Join-Path $report 'verification.txt') -Encoding UTF8
+        if ($job.ExitCode -ne 0) { throw 'Restart check failed' }
+    }
+} finally {
+    $env:ECHODESK_PREFS_DIR = $oldPrefs
+    $env:ECHODESK_SAVELOCAL_ONLY = $oldWrite
+    $env:ECHODESK_RESUMELOCAL_ONLY = $oldRead
+}
+```
+
 ### 可选的联网分析与问答验证
 
 准备好本地回答模型并允许联网后，单独运行以下命令。此模式跳过前面的完整验证，用两份虚构项目分别测试导入前和导入后勾选「联网分析」。本地模型从项目片段中筛选技术概念，测试检查能否找到 DINOv2、FlashAttention 和 YOLOv8 的出处，以及提问和追问时是否只复用已查到的内容、避免把网页数据当成项目实测结果。
+
+第三份合成资料停用筛选模型，核对六个候选概念的直接匹配、基础概念和内置参考，随后用本地模型回答 ByteTrack 相关问题。日志分别给出网页和内置参考数量。
 
 检索可能访问 Ultralytics、arXiv、维基百科和 Crossref。站点可见查询术语或对应页面及你的 IP 地址。测试不调用外部回答模型。网络状况、站点限流或网页变化可能影响结果。
 
@@ -134,6 +162,6 @@ cmake --build .\build\native --config Release --target EchoBrain --parallel 6
 
 ### 文件校验与版本
 
-- `Desk/LocalBrain.cs` 在加载前校验 `brain/Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。v1.4.1 使用的文件为 2,497,281,120 字节，SHA-256 为 `3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597`。其他量化版本仅改名无法通过校验。
+- `Desk/LocalBrain.cs` 在加载前校验 `brain/Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。v1.5.0 使用的文件为 2,497,281,120 字节，SHA-256 为 `3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597`。其他量化版本仅改名无法通过校验。
 - `Desk/Transcriber.cs` 固定语音模型、词表和原生语音库的校验值。组件来源和许可见运行目录的 `speech/NOTICE.txt`、`brain/SOURCES.txt` 和 `licenses/`。
 - `Desk/ModelCatalog.cs` 按发布版 `EchoBrain.dll` 的大小和 SHA-256 检查文件。自编译的 DLL 可能与原版不同，此时「校验文件」或完整验证会报差异。需要复现发布版时，请使用原版 DLL。

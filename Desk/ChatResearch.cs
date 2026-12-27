@@ -269,9 +269,9 @@ internal sealed class ChatResearch
         if(relevant.Length==0 && PublicTerms.Extract([q],1,default).Length==0)
         {
             bool technical=Regex.IsMatch(q,"原理|网络结构|架构|算法|选型|技术路线|模型|优缺点|机制|为何选择|为什么选|怎么实现|工作流程|方法的特点|怎么工作|如何工作|为什么用|为什么采用|为什么使用|如何检测|怎么检测|有什么优势|技术难点");
-            bool follow=Questions.Elliptic(q) || Regex.IsMatch(q,"它|这个|这个方法|这种|上面|刚才|该模型|这种方法|那它|前者|后者|展开|那为什么");
+            bool follow=prior?.LookupOnly==true || Questions.Elliptic(q) || Regex.IsMatch(q,"它|这个|这个方法|这种|上面|刚才|该模型|这种方法|那它|前者|后者|展开|那为什么");
             if(!technical && !follow)return [];
-            if(Regex.IsMatch(q,@"[A-Za-z]{2,}"))return []; // don't substitute a different named method
+            if(prior?.LookupOnly!=true && Regex.IsMatch(q,@"[A-Za-z]{2,}"))return []; // don't substitute a different named method
             if(follow && prior!=null)
                 relevant=available.Where(x=>PublicTerms.Matches(x.Term,prior.Question)).ToArray();
             if(relevant.Length==0 && context.Length>0)

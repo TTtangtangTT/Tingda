@@ -118,6 +118,12 @@ public partial class MainWindow
             while (!predicate()) { if (sw.Elapsed.TotalSeconds > seconds) throw new TimeoutException("Wait " + Status.Text + " " + NoticeText.Text); await Task.Delay(55); }
         }
         void Save(string name, int width = 1054, int height = 705) => Picture(Root,width,height,Out(name+".png"));
+        if(Environment.GetEnvironmentVariable("ECHODESK_SAVELOCAL_ONLY")=="1" ||
+            Environment.GetEnvironmentVariable("ECHODESK_RESUMELOCAL_ONLY")=="1")
+        {
+            await VerifyLocalRestart(folder,log,Environment.GetEnvironmentVariable("ECHODESK_SAVELOCAL_ONLY")=="1");
+            return;
+        }
         if(Environment.GetEnvironmentVariable("ECHODESK_WEB_ONLINE")=="1")
         {
             await OnlineResearchCheck(folder,log);
