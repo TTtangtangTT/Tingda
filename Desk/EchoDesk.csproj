@@ -14,7 +14,7 @@
     <Authors>TTtangtangTT</Authors>
     <Copyright>版权所有 © 2026 TTtangtangTT。仅限非商业使用。</Copyright>
     <RepositoryUrl>https://github.com/TTtangtangTT/Tingda</RepositoryUrl>
-    <Version>1.4.0</Version>
+    <Version>1.4.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>App.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

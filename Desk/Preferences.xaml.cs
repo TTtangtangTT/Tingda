@@ -148,7 +148,7 @@ public partial class Preferences : Window
                 "问题、相关资料、必要的转写和上轮问答"+
                 "。"+
                 "请确认有权分享，服务商可能收费或留存文字。";
-        if(web && (project==null || allow))PrivacyTip.Text+="相关网页摘录也会随问题发送。";
+        if(web && (project==null || allow))PrivacyTip.Text+="相关网页摘录或内置说明也会随问题发送。";
     }
     private Options? Config()
     {

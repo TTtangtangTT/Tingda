@@ -250,8 +250,8 @@ public partial class MainWindow
     {
         if (current is not { Reference.Length: > 0 } turn) return;
         if(stealth) { PrivateReference(turn); return; }
-        ReadDialog.Open(this,"核对资料",turn.Reference.Contains(ChatResearch.Marker)?
-            "网页用于解释技术原理。个人分工和项目指标请以原文为准。":
+        ReadDialog.Open(this,"核对资料",turn.Reference.Contains(ChatResearch.Marker) || turn.Reference.Contains(ChatResearch.LocalMarker)?
+            "技术参考仅用于解释原理。内置参考未在线核实，项目实现、分工和指标以原文为准。":
             "本题生成时选中的原文，供核对数字和个人经历。以下文件名和位置仅在本机显示。",[turn.Reference]);
     }
     private void ShowHistory(object sender, RoutedEventArgs e)

@@ -1,5 +1,5 @@
 <Window x:Class="EchoDesk.ResearchWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="联网分析" Width="628" Height="660" MinWidth="422" MinHeight="396"
+ Title="联网分析" Width="628" Height="696" MinWidth="422" MinHeight="396"
  Style="{StaticResource FrameStyle}" Background="{DynamicResource Surface}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
  <Window.Resources>
   <Style x:Key="SourceRow" TargetType="Expander">
@@ -7,6 +7,7 @@
     <ControlTemplate TargetType="Expander">
      <StackPanel>
       <ToggleButton x:Name="HeaderSite" Content="{TemplateBinding Header}" Cursor="Hand"
+        AutomationProperties.Name="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
         IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
        <ToggleButton.Template>
         <ControlTemplate TargetType="ToggleButton">
@@ -39,34 +40,34 @@
   </Style>
  </Window.Resources>
  <Grid Margin="23,18,23,16" x:Name="ResearchRoot">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <DockPanel Margin="0,0,0,14">
-   <Border DockPanel.Dock="Right" Background="{DynamicResource Wash}" VerticalAlignment="Center" Padding="10,5" CornerRadius="6">
-    <TextBlock x:Name="Status" FontSize="13" Foreground="{DynamicResource Sea}" AutomationProperties.LiveSetting="Polite"/>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,10">
+   <TextBlock Style="{StaticResource Title}" FontSize="20" Text="联网分析" Margin="0,0,12,0"/>
+   <Border Background="{DynamicResource Wash}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="10,5" CornerRadius="6">
+    <TextBlock x:Name="Status" FontSize="13" Foreground="{DynamicResource Sea}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
    </Border>
-   <TextBlock Style="{StaticResource Title}" FontSize="20" Text="联网分析"/>
   </DockPanel>
-  <Border Grid.Row="1" Background="{DynamicResource Wash}" CornerRadius="9" Padding="15,12" Margin="0,0,0,15">
+  <Border Grid.Row="1" Background="{DynamicResource Wash}" CornerRadius="9" Padding="14,10" Margin="0,0,0,10">
    <StackPanel>
     <TextBlock x:Name="Lead" FontWeight="DemiBold" Foreground="{DynamicResource Sea}" TextWrapping="Wrap"/>
-    <TextBlock x:Name="Explain" Style="{StaticResource Caption}" Margin="0,5,0,0"/>
-    <ProgressBar x:Name="Progress" Height="4" Margin="0,12,0,2" Background="{DynamicResource Edge}" Foreground="{DynamicResource CTA}" BorderThickness="0"/>
+    <TextBlock x:Name="Explain" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+    <ProgressBar x:Name="Progress" Height="4" Margin="0,9,0,2" Background="{DynamicResource Edge}" Foreground="{DynamicResource CTA}" BorderThickness="0" AutomationProperties.Name="分析进度"/>
    </StackPanel>
   </Border>
-  <ScrollViewer x:Name="ResearchScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Grid.Row="2">
+  <DockPanel x:Name="ResultsHeader" Grid.Row="2" Margin="0,0,0,3" MinHeight="26">
+   <Button x:Name="Retry" DockPanel.Dock="Right" Click="RetrySearch" Content="重试未完成项" Padding="7,3" FontSize="13" Style="{StaticResource Flat}" Foreground="{DynamicResource Sea}"/>
+   <TextBlock Text="分析结果" FontWeight="DemiBold" VerticalAlignment="Center"/>
+  </DockPanel>
+  <ScrollViewer x:Name="ResearchScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Grid.Row="3">
    <StackPanel Margin="0,0,7,0">
-    <DockPanel x:Name="ResultsHeader">
-     <Button x:Name="Retry" DockPanel.Dock="Right" Click="RetrySearch" Content="重试未完成项" Padding="7,3" FontSize="13" Style="{StaticResource Flat}" Foreground="{DynamicResource Sea}"/>
-     <TextBlock Text="分析结果" FontWeight="DemiBold" VerticalAlignment="Center"/>
-    </DockPanel>
-    <StackPanel x:Name="Results" Margin="0,3,0,0"/>
+    <StackPanel x:Name="Results"/>
     <TextBlock x:Name="Empty" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="8,26" TextAlignment="Center"/>
    </StackPanel>
   </ScrollViewer>
-  <DockPanel Grid.Row="3" Margin="0,15,0,0">
+  <DockPanel Grid.Row="4" Margin="0,10,0,0">
    <Button x:Name="Done" DockPanel.Dock="Right" IsCancel="True" Content="返回资料" Style="{StaticResource Primary}" Margin="14,0,0,0" VerticalAlignment="Bottom"/>
    <TextBlock x:Name="Details" Style="{StaticResource Caption}" FontSize="12.5" LineHeight="19" VerticalAlignment="Center"
-      Text="网页用于补充技术原理，项目经历和实验数据以原文为准。提问时不会再次搜索网页。"/>
+      Text="项目经历和实验数据以原文为准。提问时不会再次搜索网页。"/>
   </DockPanel>
  </Grid>
 </Window>

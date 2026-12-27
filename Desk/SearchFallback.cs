@@ -30,7 +30,7 @@ internal sealed partial class PublicSearch
             await serial.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                if(retryAfter>DateTimeOffset.UtcNow) throw new IOException("检索服务暂时繁忙。");
+                if(retryAfter>DateTimeOffset.UtcNow) throw LookupProblem.Limited();
                 var wait=TimeSpan.FromSeconds(intervalSeconds)-Stopwatch.GetElapsedTime(last);
                 if(last!=0 && wait>TimeSpan.Zero) await Task.Delay(wait,ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
@@ -45,6 +45,8 @@ internal sealed partial class PublicSearch
     // is attached to a query. Keep the original term for the local citation.
     private static string EnglishTerm(string term) => term switch
     {
+        "线性映射"=>"linear map","池化"=>"pooling layer","多通道卷积"=>"multi-channel convolution",
+        "时序卷积"=>"temporal convolutional network","卷积"=>"convolution",
         "随机森林"=>"random forest", "支持向量机"=>"support vector machine", "卷积神经网络"=>"convolutional neural network",
         "图神经网络"=>"graph neural network", "生成对抗网络"=>"generative adversarial network",
         "深度学习"=>"deep learning", "机器学习"=>"machine learning", "强化学习"=>"reinforcement learning",

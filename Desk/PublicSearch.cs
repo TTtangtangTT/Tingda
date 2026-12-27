@@ -11,7 +11,47 @@ namespace EchoDesk;
 
 // A citation is never treated as a project document. Only the body of the
 // excerpt goes into a prompt. The source and URL are for the local reader.
-internal sealed record WebPage(string Term, string Site, string Title, string Url, string Excerpt);
+internal sealed record WebPage(string Term, string Site, string Title, string Url, string Excerpt)
+{
+    internal string Topic {get;init;}=Term;
+    internal bool Related {get;init;}
+    internal bool Local {get;init;}
+    internal string Detail {get;init;}="";
+    internal string Primer {get;init;}="";
+}
+
+// Never display a raw exception, URL, document candidate or service response.
+// An empty match from a working provider is different from a connection error.
+internal sealed class LookupProblem(string state,string detail):IOException(detail)
+{
+    internal string State=>state;
+    internal static LookupProblem Timeout()=>new("请求超时","站点响应超时，可稍后重试。");
+    internal static LookupProblem Limited()=>new("访问受限","检索站点限制了访问频率，请稍后再试。");
+    internal static LookupProblem From(Exception e)=>e switch
+    {
+        LookupProblem p=>p,
+        OperationCanceledException or TimeoutException=>Timeout(),
+        HttpRequestException{StatusCode:HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable}=>Limited(),
+        HttpRequestException{StatusCode:HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized}=>new("拒绝访问","站点拒绝了本次访问。"),
+        HttpRequestException{StatusCode:HttpStatusCode.NotFound or HttpStatusCode.Gone}=>new("页面不可用","原页面已移动或不存在。"),
+        HttpRequestException{StatusCode:HttpStatusCode.RequestTimeout or HttpStatusCode.GatewayTimeout}=>Timeout(),
+        HttpRequestException{StatusCode:not null}=>new("站点异常","站点暂时无法提供内容。"),
+        HttpRequestException{HttpRequestError:HttpRequestError.NameResolutionError}=>new("域名解析失败","无法解析站点域名，请检查网络。"),
+        HttpRequestException{HttpRequestError:HttpRequestError.SecureConnectionError}=>new("安全连接失败","无法建立安全连接，请检查系统时间和网络。"),
+        JsonException or XmlException or InvalidDataException or RegexMatchTimeoutException or DecoderFallbackException=>
+            new("内容不可用","页面格式异常或内容超出读取上限。"),
+        _=>new("连接失败","未能连接到资料站点，请检查网络后重试。")
+    };
+    internal static LookupProblem? Combine(List<LookupProblem> errors,int completed)
+    {
+        if(errors.Count==0)return null;
+        if(completed==0 && errors.All(e=>e.State==errors[0].State))return errors[0];
+        if(completed>0)return errors.Any(e=>e.State=="请求超时")
+            ?new("部分超时","部分来源超时，其余来源没有匹配结果。")
+            :new("暂无匹配","部分来源访问失败，其余来源没有匹配结果。");
+        return new("访问未完成",string.Join("、",errors.Select(x=>x.State).Distinct().Take(3))+"，可稍后重试。");
+    }
+}
 
 internal interface IPublicSearch
 {
@@ -23,13 +63,13 @@ internal sealed partial class PublicSearch : IPublicSearch
     internal static readonly PublicSearch Default = new(new HttpClient(new SocketsHttpHandler
     {
         AllowAutoRedirect=false, UseCookies=false, Credentials=null,
-        PooledConnectionLifetime=TimeSpan.FromMinutes(5), ConnectTimeout=TimeSpan.FromSeconds(3),
+        PooledConnectionLifetime=TimeSpan.FromMinutes(5), ConnectTimeout=TimeSpan.FromSeconds(6),
         AutomaticDecompression=DecompressionMethods.All
     }) { Timeout=Timeout.InfiniteTimeSpan });
     private readonly HttpClient http;
     internal PublicSearch(HttpClient http) => this.http=http;
     private const int MaxBytes=256*1024;
-    private static readonly TimeSpan RequestLimit=TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan RequestLimit=TimeSpan.FromSeconds(8);
     private static readonly SourceGate Papers = new(3.1), Crossref = new(1.1), Wiki = new(0);
     private const string DocsRoot="https://docs.ultralytics.com/zh/";
     private static readonly Dictionary<string,string> Docs = new(StringComparer.OrdinalIgnoreCase)
@@ -42,13 +82,8 @@ internal sealed partial class PublicSearch : IPublicSearch
         ["RT-DETR"]="models/rtdetr", ["目标检测"]="tasks/detect", ["实例分割"]="tasks/segment",
         ["姿态估计"]="tasks/pose", ["SAM"]="models/sam", ["SAM 2"]="models/sam-2"
     };
-    private static readonly Dictionary<string,string> Original = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["YOLO"]="1506.02640", ["YOLOv1"]="1506.02640", ["Transformer"]="1706.03762",
-        ["U-Net"]="1505.04597", ["ResNet"]="1512.03385"
-    };
 
-    // Manual input is deliberately separate from automatic terms. Never use
+    // Validate again at the network boundary. Never use
     // the question, a generated search phrase, a file name or an API key here.
     internal static bool ValidTerm(string text) => PublicTerms.IsCanonical(text) ||
         text.Length is >=2 and <=40 && text==text.Trim() &&
@@ -58,60 +93,88 @@ internal sealed partial class PublicSearch : IPublicSearch
 
     public async Task<WebPage?> FindAsync(string term,CancellationToken ct)
     {
-        if(!ValidTerm(term)) return null;
+        ct.ThrowIfCancellationRequested();
+        if(!ValidTerm(term))return null;
+        var reference=ConceptSource.For(term);
+        // Unknown qualifiers never leave this machine when a term is mapped
+        // to a well-known general concept.
+        string topic=reference?.Topic??term;
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        deadline.CancelAfter(TimeSpan.FromSeconds(26));
         var token=deadline.Token;
-        bool error=false;
+        var failures=new List<LookupProblem>();
+        int completed=0;
         async Task<WebPage?> Try(Func<Task<WebPage?>> read)
         {
             if(token.IsCancellationRequested)return null;
-            try { return await read().ConfigureAwait(false); }
-            catch(Exception e) when(e is HttpRequestException or IOException or OperationCanceledException
-                or XmlException or JsonException or InvalidDataException or RegexMatchTimeoutException or DecoderFallbackException)
+            try
+            {
+                var hit=await read().ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                completed++;
+                return hit;
+            }
+            catch(Exception e) when(e is HttpRequestException or IOException or OperationCanceledException or TimeoutException or
+                XmlException or JsonException or InvalidDataException or RegexMatchTimeoutException or DecoderFallbackException)
             {
                 ct.ThrowIfCancellationRequested();
-                error=true;
+                failures.Add(LookupProblem.From(e));
                 return null;
             }
         }
-        ct.ThrowIfCancellationRequested();
-        if(Docs.TryGetValue(term,out string? slug) &&
-            await Try(()=>ReadDocument(term,slug,token)).ConfigureAwait(false) is {} doc) return doc;
-        if(Original.TryGetValue(term,out string? id) &&
-            await Try(()=>ReadPaper(term,id,token)).ConfigureAwait(false) is {} paper) return paper;
-        if(term.Equals("YOLO",StringComparison.OrdinalIgnoreCase) &&
-            await Try(()=>ReadDocument(term,"tasks/detect",token)).ConfigureAwait(false) is {} basic) return basic;
-        // A new research model often has an original paper before it has an
-        // encyclopedia entry. Known products still prefer their documentation.
-        string lookup=EnglishTerm(term);
-        bool latin=lookup.Any(char.IsAsciiLetter);
-        bool academicFirst=latin && !PublicTerms.IsCanonical(term) && IsModelName(lookup);
-        if(academicFirst && await Try(()=>SearchPapers(term,lookup,token)).ConfigureAwait(false) is {} original)
-            return original;
-        bool englishFirst=term.StartsWith("YOLO",StringComparison.OrdinalIgnoreCase);
-        foreach(var lang in englishFirst ? new[]{"en","zh"} : new[]{"zh","en"})
+
+        async Task<WebPage?> LookUp()
         {
-            if(token.IsCancellationRequested) break;
-            if(lang=="en" && !latin) break;
-            if(await Try(()=>SearchWiki(term,lang=="en"?lookup:term,lang,token)).ConfigureAwait(false) is {} page) return page;
-            if(englishFirst) break; // The unrelated Chinese name is a common false positive.
+            if(Docs.TryGetValue(topic,out var slug) &&
+                await Try(()=>ReadDocument(topic,slug,token)).ConfigureAwait(false) is {} doc)return doc;
+            if(reference is {Paper.Length:>0})
+            {
+                var id=reference.Paper;
+                // The permalink and the search API are independent origins.
+                // The pinned entry must identify itself as the requested paper.
+                if(await Try(async ()=>FromAbstract(topic,id,
+                    await Papers.Read(this,"https://arxiv.org/abs/"+id,token).ConfigureAwait(false))).ConfigureAwait(false) is {} record)return record;
+                if(await Try(()=>ReadPaper(topic,id,token)).ConfigureAwait(false) is {} paper)return paper;
+                // Do not replace a known original publication with an incidental
+                // mention from another paper. The local citation is more precise.
+                if(!reference.AllowWiki)return null;
+            }
+            if(topic.Equals("YOLO",StringComparison.OrdinalIgnoreCase) &&
+                await Try(()=>ReadDocument(topic,"tasks/detect",token)).ConfigureAwait(false) is {} basic)return basic;
+            string lookup=EnglishTerm(topic);
+            bool latin=lookup.Any(char.IsAsciiLetter);
+            bool academicFirst=reference==null && latin && !PublicTerms.IsCanonical(topic) && IsModelName(lookup);
+            if(academicFirst && await Try(()=>SearchPapers(topic,lookup,token)).ConfigureAwait(false) is {} original)
+                return original;
+            bool englishFirst=topic.StartsWith("YOLO",StringComparison.OrdinalIgnoreCase);
+            foreach(var lang in englishFirst ? new[]{"en","zh"} : new[]{"zh","en"})
+            {
+                if(token.IsCancellationRequested || (lang=="en" && !latin))break;
+                if(await Try(()=>SearchWiki(topic,lang=="en"?lookup:topic,lang,token)).ConfigureAwait(false) is {} page)return page;
+                if(englishFirst)break;
+            }
+            if(reference!=null)return null;
+            if(!academicFirst && latin &&
+                await Try(()=>SearchPapers(topic,lookup,token)).ConfigureAwait(false) is {} paperHit)return paperHit;
+            return await Try(()=>SearchCrossref(topic,lookup,token)).ConfigureAwait(false);
         }
-        if(!academicFirst && latin && !Original.ContainsKey(term) &&
-            await Try(()=>SearchPapers(term,lookup,token)).ConfigureAwait(false) is {} paperHit) return paperHit;
-        if(await Try(()=>SearchCrossref(term,lookup,token)).ConfigureAwait(false) is {} journal) return journal;
+        var result=await LookUp().ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        if(error || deadline.IsCancellationRequested) throw new IOException("未能取得网页，请稍后重试。");
+        if(result!=null)return reference?.Finish(term,result,"")??result;
+        if(deadline.IsCancellationRequested && failures.Count==0)failures.Add(LookupProblem.Timeout());
+        var issue=LookupProblem.Combine(failures,completed);
+        if(reference!=null)return reference.Finish(term,null,issue?.Message??"未找到可核对的页面。");
+        if(issue!=null)throw issue;
         return null;
     }
 
     private async Task<string> Load(string url,CancellationToken ct,SourceGate? source=null)
     {
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(source==Wiki?TimeSpan.FromSeconds(2.4):RequestLimit);
+        timeout.CancelAfter(source==Wiki?TimeSpan.FromSeconds(6):RequestLimit);
         var token=timeout.Token;
         using var request=new HttpRequestMessage(HttpMethod.Get,url);
-        request.Headers.UserAgent.ParseAdd("Tingda/1.4 (https://github.com/TTtangtangTT/Tingda)");
+        request.Headers.UserAgent.ParseAdd("Tingda/1.4.1 (https://github.com/TTtangtangTT/Tingda)");
         using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
         if((int)response.StatusCode is 429 or 503) source?.BackOff(response.Headers.RetryAfter);
         response.EnsureSuccessStatusCode();
@@ -192,7 +255,7 @@ internal sealed partial class PublicSearch : IPublicSearch
         if(entry==null || !Regex.IsMatch(entry.Element(ns+"id")?.Value??"",
             @"^https?://arxiv\.org/abs/"+Regex.Escape(id)+@"(?:v\d+)?$"))return null;
         string title=Clean(entry.Element(ns+"title")?.Value??"",125);
-        string extract=Clean(entry.Element(ns+"summary")?.Value??"",535);
+        string extract=PaperExcerpt(entry.Element(ns+"summary")?.Value??"");
         return title.Length<4 || extract.Length<42?null:new(term,"arXiv",title,"https://arxiv.org/abs/"+id,extract);
     }
 

@@ -110,8 +110,10 @@ public partial class ProjectWindow
         ResearchDetails.ToolTip="查看分析进度、资料中提到的概念和网页出处";
         AutomationProperties.SetName(ResearchDetails,reading.Status+"，查看联网分析详情");
         ResearchNote.Text=reading.Interrupted?"重新勾选可继续分析":reading.Busy?"分析在后台进行，可先应用资料":
-            reading.Ready>0?reading.Missing>0?$"另有 {reading.Missing} 项没有可靠出处":"提问时自动参考，点击查看出处":
-            reading.Missing>0?"没有可靠出处，仍可查项目原文":"本次没有需要补查的内容";
+            reading.LocalCount>0?$"网页 {reading.Online} 条，内置参考 {reading.LocalCount} 条":
+            reading.Missing>0?$"有 {reading.Missing} 项未查到，点击查看原因":
+            reading.Related>0?$"含 {reading.Related} 条相关概念，点击查看":
+            reading.Ready>0?"提问时自动参考，点击查看出处":"本次没有需要补查的内容";
         DisplayResearch();
     }
     private void DisplayResearch()
@@ -120,9 +122,14 @@ public partial class ProjectWindow
         string extra="";
         if(AutoResearch && draftResearch is {Ready:>0} study)
         {
-            var notes=study.Items.Where(row=>row.Page!=null).Select(row=>
-                row.Term+"　"+ResearchNotes.Preview(row.Page!,row.Note)+" 〔"+row.Page!.Site+"〕");
-            extra="\n\n【联网补充 · 点击上方结果查看出处】\n"+string.Join("\n\n",notes);
+            var notes=study.Items.Where(row=>row.Page!=null).Select(row=>{
+                var page=row.Page!;
+                var topic=page.Related?"（相关概念 · "+page.Topic+"）":"";
+                var summary=page.Local?page.Excerpt:ResearchNotes.Preview(page,row.Note);
+                return row.Term+topic+"　"+summary+" 〔"+(page.Local?"内置参考，未在线核实":page.Site)+"〕";
+            });
+            var title=study.LocalCount>0?"技术补充":"联网补充";
+            extra="\n\n【"+title+" · 点击上方结果查看出处】\n"+string.Join("\n\n",notes);
         }
         string updated=overviewText+extra;
         if(Overview.Text==updated)return;

@@ -94,7 +94,7 @@ public partial class MainWindow
         await VerifySearchTransport(log);
         await SearchFallbackChecks.RunAsync(log);
         var window=new MainWindow{ShowActivated=false,ShowInTaskbar=false};
-        try { await window.ResearchFlow(folder,log); }
+        try { await window.CheckConcepts(folder,log);await window.ResearchFlow(folder,log); }
         finally { window.Close();PreviewLook(look); }
     }
     private async Task ResearchFlow(string folder,Action<string> log)
@@ -252,18 +252,18 @@ public partial class MainWindow
         restart.Close();
         running.Disable();
         var newer=ProjectLibrary.Create([],"使用随机森林预测种类。缓存使用 Redis，服务通过 Kubernetes 部署。",ct)!;
-        stub.Delayed="Transformer";
+        stub.Delayed="OpenCV";
         var late=new ChatResearch();
-        late.Begin(ProjectLibrary.Create([],"采用 Transformer 编码文本。",ct)!,stub,null);
+        late.Begin(ProjectLibrary.Create([],"采用 OpenCV 编码文本。",ct)!,stub,null);
         await stub.Started.Task.WaitAsync(ct);
         var watch=Stopwatch.StartNew();
-        Verify(late.ForQuestion("请解释 Transformer 的原理。","",null,prompt).Length==0 &&
+        Verify(late.ForQuestion("请解释 OpenCV 的原理。","",null,prompt).Length==0 &&
             watch.ElapsedMilliseconds<150 && late.Busy,"questions never wait for a delayed lookup");
         late.Begin(newer,stub,(_,_)=>Task.FromResult("malformed"));
         stub.Release.TrySetResult();
         await Ready(late);
-        Verify(!late.UsedModel && late.Ready==1 && late.Missing==2 && late.Items.All(x=>x.Term!="Transformer") &&
-            late.Items.Single(x=>x.Term=="Redis").State=="暂时无法访问" &&
+        Verify(!late.UsedModel && late.Ready==1 && late.Missing==2 && late.Items.All(x=>x.Term!="OpenCV") &&
+            late.Items.Single(x=>x.Term=="Redis").State=="连接失败" &&
             late.Items.Single(x=>x.Term=="Kubernetes").State=="未找到可靠出处","fallback with missing, offline and late sources");
         var dark=new ResearchWindow(late,stub);
         PreviewLook(new Appearance(Mode:"Dark"));

@@ -48,7 +48,7 @@
       <div class="ribbon" aria-hidden="true"></div>
       <div class="wrap lead">
         <div class="intro">
-          <p class="platform"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#window"/></svg> Windows 桌面版<span></span>v1.4.0</p>
+          <p class="platform"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#window"/></svg> Windows 桌面版<span></span>v1.4.1</p>
           <h1 id="headline">面试与答辩助手</h1>
           <p class="summary">听答实时转写提问，结合<span>项目资料</span>整理参考回答。文档里没讲清的技术原理，可提前联网查阅。</p>
           <div class="actions">
@@ -115,7 +115,7 @@
         <ol>
           <li><span>1</span>
             <h3>解压 Windows 版</h3>
-            <p>把<a href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip">下载包</a>完整解压到可写目录，打开「听答 1.4.exe」。请保留旁边的三个文件夹。若提示缺少运行环境，请安装 <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0">.NET 10 桌面运行时 x64</a>。</p>
+            <p>把<a href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip">下载包</a>完整解压到可写目录，打开「听答 1.4.1.exe」。请保留旁边的三个文件夹。若提示缺少运行环境，请安装 <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0">.NET 10 桌面运行时 x64</a>。</p>
           </li>
           <li><span>2</span>
             <h3>选择回答方式</h3>
@@ -140,8 +140,10 @@
       <div class="answers">
         <details>
           <summary>资料里只提到 YOLOv8，怎样查它的原理？</summary>
-          <p>按 Ctrl + B 打开「项目资料」，在导入前或导入后勾选<a class="open-image" data-name="联网分析 · 查看技术概念和网页出处" href="assets/research.png">「联网分析」</a>。听答会从原文中找出没讲清的技术原理，每次最多补查 8 个概念。点旁边的进度或结果，可以展开查看摘录和出处。没查到时可点「重试未完成项」。</p>
-          <p>点「应用资料」后，试着问“YOLOv8 的检测头有什么特点？”，看看<a class="open-image" data-name="YOLOv8 检测头 · 本地模型结合公开资料回答" href="assets/web-answer.png">本地模型的实际回答</a>。提问和追问时，听答会从已查到的网页里选取相关片段，不会发起新查询。点「核对资料」可查看引用。个人分工和项目实测结果仍以原文为准。</p>
+          <p>按 Ctrl + B 打开<a class="open-image" data-name="项目资料 · 联网分析示例" href="assets/research.png">「项目资料」</a>，在导入前或导入后勾选「联网分析」。听答每次最多补查 8 个概念。查 YOLOv8 时优先读官方文档，查 ByteTrack、YOLOX 时优先读原论文摘要。</p>
+          <p>点旁边的进度或结果，展开条目查看出处。「直接匹配」表示资料对应所查术语。「基础概念」只介绍相关原理，例如“局部池化”只查“池化”，具体做法要看项目原文。</p>
+          <p>等待查询时，部分术语可先看「内置参考」，这些说明本次未联网核实。没查到网页时，条目会说明请求超时、访问受限或没有可靠匹配等原因。点「重试未完成项」只重查没有网页的条目，已有网页仍可查看。</p>
+          <p>点「应用资料」后，试着问“YOLOv8 的检测头有什么特点？”，看看<a class="open-image" data-name="YOLOv8 检测头 · 本地模型结合公开资料回答" href="assets/web-answer.png">本地模型的实际回答</a>。提问和追问只用已有参考，不会发起新的网页查询。点「核对资料」可查看引用。个人分工和实测结果仍以原文为准。</p>
         </details>
         <details>
           <summary>联网分析会发送什么？关闭后还会保留吗？</summary>
@@ -160,7 +162,7 @@
         </details>
         <details>
           <summary>声音和我的资料会发到哪里？</summary>
-          <p>听答在本机转写电脑播放的声音，不打开麦克风，不保存录音。选用 API 回答时，服务商会收到问题、必要的转写和上轮问答。若回答用到了网页，相关摘录也会随问题发送。服务商可能收费或留存文字。</p>
+          <p>听答在本机转写电脑播放的声音，不打开麦克风，不保存录音。选用 API 回答时，服务商会收到问题、必要的转写和上轮问答。本次用到的网页摘录或内置说明也会随问题发送。服务商可能收费或留存文字。</p>
           <p>聊天中有资料时，需单独授权 API 使用当前资料。授权后，听答可发送重点段落整理概览，提问时发送相关原文。点「用 API 整理」只确认这一次请求，不改变后续问答的授权。</p>
           <p>若未安装本地模型，同时勾选「联网分析」和「允许 API 使用当前资料」，点「应用资料」后会把候选概念和重点片段发给该服务。需要自动整理概览时，会在同一次请求中完成。服务商可能收费。</p>
         </details>

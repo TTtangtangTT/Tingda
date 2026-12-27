@@ -105,7 +105,7 @@ public partial class MainWindow
     {
         var state=currentChat.Reading;
         Privacy.Text=options.UsesApi ?
-            (state.Enabled?"问题和相关片段（含网页）发至 ":"语音在本机转写  ·  问题及相关文字会发送至 ")+new Uri(options.Endpoint).Host :
+            (state.Enabled?"问题和相关片段（含技术参考）发至 ":"语音在本机转写  ·  问题及相关文字会发送至 ")+new Uri(options.Endpoint).Host :
             options.Project?.Strict==true?"本机摘取原文  ·  提问不发送到外部接口  ·  不保存录音":
             state.Busy?"本机问答  ·  正在联网分析项目资料  ·  不保存录音":
             state.Enabled?"本机问答  ·  提问不触发联网检索  ·  不保存录音":
