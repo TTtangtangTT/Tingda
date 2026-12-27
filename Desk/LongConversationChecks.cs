@@ -95,7 +95,7 @@ public partial class MainWindow
         {
             var reply=history[^1];
             Picture(Root,1054,705,Path.Combine(folder,"long-answer.png"));
-            Verify(QuestionText.Text==draft && Output.Text==reply.Answer && HistoryLabel.Text==$"历史问题 {history.Count}" &&
+            Verify(QuestionText.Text==draft && Output.Text==reply.Answer && HistoryLabel.Text==history.Count.ToString() &&
                 Status.Text.Contains("要点") && ViewContext.Visibility==Visibility.Visible &&
                 Status.Text.Contains("模型总结") && reply.ModelSummary.Contains("订单查询结果") &&
                 Regex.IsMatch(reply.ModelSummary,@"20\s*秒") && reply.UsedContext.Contains(reply.ModelSummary) &&

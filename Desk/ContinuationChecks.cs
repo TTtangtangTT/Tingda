@@ -246,14 +246,14 @@ public partial class MainWindow
         await Until(()=>current?.Answer=="索");
         Verify(Output.Text==oldWords && Working.Visibility==Visibility.Collapsed && CheckReference.Visibility==Visibility.Collapsed,"do not replace old answer with one token");
         Picture(Root,1054,705,Path.Combine(folder,"held-response.png"));
-        SetCompact(true);
-        Picture(Root,430,510,Path.Combine(folder,"held-compact.png"));
-        Verify(Output.Text==oldWords && Status.Text.Contains("原答"),"compact window also retains previous output");
+        VerifyPrivateLayout(true);
+        Picture(Root,430,510,Path.Combine(folder,"held-private.png"));
+        Verify(Output.Text==ReadingLines(oldWords) && Status.Text.Contains("原答"),"private window also retains previous output");
         string longLine="数据库索引"+new string('甲',150)+"最新的补充条件";
         ShowMiniLine(longLine,"补充中 · ");
         Verify(MiniLive.Text.Contains("数据库索引") && MiniLive.Text.EndsWith("最新的补充条件")
-            && MiniLive.ToolTip?.ToString()==longLine,"compact transcript retains subject and newest words");
-        SetCompact(false);
+            && MiniLive.ToolTip==null,"private transcript retains subject and newest words");
+        VerifyPrivateLayout(false);
         try { await Send(old,"迟到的旧数据"); } catch(IOException) { /* Expected when cancellation already closed the client. */ }
         const string fresh="索引能减少读盘次数。";
         await Send(second,fresh[1..]);
@@ -293,7 +293,7 @@ public partial class MainWindow
         Verify(Output.Text.StartsWith(previous) && Status.Text.Contains("仍为原答") && current?.State=="生成失败" && !Copy.IsEnabled && history.Count==3,
             "failed replacement keeps explicitly marked prior text");
         Verify(requests==6 && !server.Pending(),"no extra network generation");
-        log("PASS streaming continuation, late response isolation, retained screen, compact view, repeat, multi-part correction, separate question, queue replacement and HTTP failure");
+        log("PASS streaming continuation, late response isolation, retained screen, private view, repeat, multi-part correction, separate question, queue replacement and HTTP failure");
         ResetSession();
         AcceptText(first);
         using var manuallyStopped=await Request(first);

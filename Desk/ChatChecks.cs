@@ -16,6 +16,8 @@ public partial class MainWindow
         PublicTermsChecks.Run(log);
         VerifyConversationMemory(log);
         QuestionFocusChecks.Run(log);
+        LiveFocusChecks.Run(log);
+        await VerifyLiveApi(folder,log);
         await VerifySemanticApi(folder,log);
         AnswerServiceStoreChecks.Run(folder,log);
         VerifyModelSwitch(folder,log);
@@ -115,7 +117,7 @@ public partial class MainWindow
         Notify();
         log("PASS separate questions, retrieval caches, per-chat draft/answer, encrypted restart without key or API authorization");
         Save("chat-min",842,521);
-        Verify(ChatCaption.ActualWidth>70 && ProjectLabel.ActualWidth>68 && StealthToggle.ActualWidth is >=34 and <=40 &&
+        Verify(OpenChats.ActualWidth>70 && NotesButton.ActualWidth>=48 && NotesButton.ToolTip.ToString()!.Contains("仅查原文") && StealthToggle.ActualWidth is >=34 and <=40 &&
             StealthToggle.ActualHeight>=32 && System.Windows.Automation.AutomationProperties.GetName(StealthToggle)=="隐身模式" &&
             StealthToggle.ToolTip?.ToString()?.Contains("Ctrl+Shift+H")==true,"narrow chat bar and accessible privacy icon");
         CheckPrivacyView(folder,log);
@@ -165,16 +167,16 @@ public partial class MainWindow
     {
         void Save(string name,int width=450,int height=545)=>Picture(Root,width,height,Path.Combine(folder,name+".png"));
         var hwnd=new WindowInteropHelper(this).EnsureHandle();
-        var before=(Width,Height,Topmost,compact);
+        var before=(Width,Height,Topmost,stealth);
         PreviewLook(new Appearance(Mode:"Light",Opacity:82));
         StealthToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(!stealth)
         {
-            Verify(!StealthToggle.IsChecked.GetValueOrDefault() && !Topmost && !compact && NoticeText.Text.Contains("未开启"),"privacy failure is visible");
+            Verify(!StealthToggle.IsChecked.GetValueOrDefault() && !Topmost && LeftPanel.Visibility==Visibility.Visible && NoticeText.Text.Contains("未开启"),"privacy failure is visible");
             log("SKIP privacy UI for unavailable system: "+NoticeText.Text);
             return;
         }
-        Verify(Topmost && compact && session==null && StealthToggle.IsChecked==true &&
+        Verify(Topmost && stealth && LeftPanel.Visibility==Visibility.Collapsed && session==null && StealthToggle.IsChecked==true &&
             CapturePrivacy.Check(hwnd,out _) && !protectionLost && HeaderFrame.Visibility==Visibility.Collapsed,"private mode floating without listening");
         ShowMiniLine("未显示的测试转写");
         Verify(StealthToggle.ToolTip==null && !ToolTipService.GetIsEnabled(StealthToggle) &&
@@ -188,7 +190,7 @@ public partial class MainWindow
         QuestionText.Text="订单查询为什么变快了？你是怎么验证的？";
         Output.Text=ReadingLines("我给订单表加了联合索引。查询能直接定位，减少了扫描行数。压测时，P95 从 430 降到 92 毫秒。");
         Input.Clear();
-        Start.IsEnabled=MiniStart.IsEnabled=true;
+        Start.IsEnabled=true;
         Save("chat-stealth-example",450,480);
         Input.Text=draft;
         Output.Text=example;
@@ -221,11 +223,10 @@ public partial class MainWindow
         SheetActionClick(this,new RoutedEventArgs());
         Verify(!protectionLost && CapturePrivacy.Check(hwnd,out _) && PrivateSheet.Visibility==Visibility.Collapsed,"manual protection retry");
         SetPrivacy(false);
-        Verify(before==(Width,Height,Topmost,compact) && !stealth && !CapturePrivacy.Check(hwnd,out _) &&
+        Verify(before==(Width,Height,Topmost,stealth) && !stealth && !CapturePrivacy.Check(hwnd,out _) &&
             StealthToggle.ToolTip!=null && ToolTipService.GetIsEnabled(StealthToggle) &&
             ToolTipService.GetIsEnabled(QuestionText) && QuestionText.ToolTip?.ToString()==current?.Question && !StealthToggle.IsChecked.GetValueOrDefault() && !AnswerOptions(false).Structured,"restore full window and clear protection");
         PreviewLook(new Appearance(Mode:"Dark"));
-        SetCompact(true);
         SetPin(true);
         Left=130;Top=98;
         var floating=(Width,Height,Left,Top);
@@ -233,9 +234,8 @@ public partial class MainWindow
         Save("chat-stealth-dark");
         Width+=28;Height+=41;Left+=72;Top+=19;
         SetPrivacy(false);
-        Verify(!stealth && compact && Topmost && floating==(Width,Height,Left,Top),"preserve existing compact geometry and pin");
+        Verify(!stealth && LeftPanel.Visibility==Visibility.Visible && Topmost && floating==(Width,Height,Left,Top),"restore normal geometry and pin");
         SetPin(false);
-        SetCompact(false);
         PreviewLook(new Appearance(Mode:"Light"));
         log("PASS real WPF main HWND 0x11, translucent mode, stop on loss, covered content, retry, previous size/pin, inline dialogs and structured answers");
     }

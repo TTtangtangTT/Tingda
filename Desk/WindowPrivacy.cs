@@ -10,9 +10,7 @@ namespace EchoDesk;
 public partial class MainWindow
 {
     // Never persist this request or infer success from the position of the switch.
-    private bool stealth, wasCompact, wasPinned, protectionLost;
-    private Rect priorCompactBounds;
-    private WindowState priorCompactState;
+    private bool stealth, wasPinned, protectionLost;
     private readonly DispatcherTimer checkPrivacy = new() { Interval = TimeSpan.FromSeconds(2) };
     private TaskCompletionSource<bool>? confirmation;
     private nint OwnHandle => new WindowInteropHelper(this).Handle;
@@ -59,49 +57,76 @@ public partial class MainWindow
         AddHandler(ContextMenuService.ContextMenuOpeningEvent,new ContextMenuEventHandler((_,e)=>{ if(stealth) e.Handled=true; }),true);
     }
 
-    private void RestoreLayout()
+    // Only the Windows-protected window uses this layout. Keep the full
+    // window geometry intact even when the floating window is moved/resized.
+    private void ApplyPrivateLayout(bool enabled)
     {
-        if(wasCompact)
+        var area=SystemParameters.WorkArea;
+        if(enabled)
         {
-            // The ordinary compact window remembers the full-size bounds
-            // separately. Do not overwrite that second level of history.
+            previousState=WindowState;
+            previousBounds=WindowState!=WindowState.Normal && !RestoreBounds.IsEmpty ? RestoreBounds :
+                new Rect(double.IsFinite(Left)?Left:area.Left,double.IsFinite(Top)?Top:area.Top,Width,Height);
             WindowState=WindowState.Normal;
-            Width=priorCompactBounds.Width;
-            Height=priorCompactBounds.Height;
-            Left=priorCompactBounds.X;
-            Top=priorCompactBounds.Y;
-            WindowState=priorCompactState;
         }
-        else SetCompact(false);
-        SetPin(wasPinned);
+        HeaderFrame.Visibility=LeftPanel.Visibility=Footer.Visibility=AnswerTag.Visibility=AnswerSymbol.Visibility=ShowWhen(!enabled);
+        MiniBar.Visibility=ShowWhen(enabled && session!=null);
+        PrivateStart.Visibility=PrivacyState.Visibility=ShowWhen(enabled);
+        ChatBar.Margin=enabled?new(12,8,10,8):new(20,12,17,12);
+        AnswerHeader.Margin=enabled?new(14,4,5,3):new(20,11,14,10);
+        QuestionFrame.Margin=enabled?new(10,1,10,1):new(18,3,18,2);
+        QuestionFrame.Padding=enabled?new(8,4,3,4):new(14,11,7,12);
+        QuestionText.MaxHeight=enabled?56:84;
+        Output.Margin=enabled?new(12,5,6,2):new(21,12,12,4);
+        Composer.Margin=enabled?new(10,0,10,10):new(17,0,17,17);
+        Composer.Padding=enabled?new(8,4,5,4):new(11,9,10,9);
+        AnswerTools.Margin=enabled?new(5,0,4,3):new(13,4,15,9);
+        Input.MaxLines=enabled?2:4;
+        ContentGrid.Margin=enabled?new(8):new(18,16,18,0);
+        Starter.Margin=enabled?new(16,4,13,4):new(31,6,28,8);
+        StarterHeading.FontSize=enabled?17:19;
+        LeftColumn.MinWidth=enabled?0:292;
+        LeftColumn.Width=enabled?new GridLength(0):new GridLength(34,GridUnitType.Star);
+        MinWidth=enabled?395:Math.Min(780,area.Width);
+        MinHeight=enabled?480:Math.Min(520,area.Height);
+        if(enabled)
+        {
+            Width=466;
+            Height=Math.Min(584,area.Height);
+            Left=previousBounds.Left+Math.Max(0,previousBounds.Width-Width);
+            Top=previousBounds.Top;
+        }
+        else
+        {
+            WindowState=WindowState.Normal;
+            Width=previousBounds.Width;
+            Height=previousBounds.Height;
+            Left=previousBounds.Left;
+            Top=previousBounds.Top;
+            WindowState=previousState;
+        }
+        FitAnswerHeader();
+        UpdateChatBar();
     }
     private void StealthClick(object sender,RoutedEventArgs e) => SetPrivacy(!stealth);
     private void SetPrivacy(bool enable)
     {
         if(closing || enable==stealth) return;
+        CancelLive();
         if(enable)
         {
             CloseFloatingMenus();
             HideChats();
-            wasCompact=compact;
             wasPinned=Topmost;
-            if(wasCompact)
-            {
-                priorCompactState=WindowState;
-                priorCompactBounds=WindowState==WindowState.Normal || RestoreBounds.IsEmpty ?
-                    new Rect(double.IsFinite(Left)?Left:50,double.IsFinite(Top)?Top:50,Width,Height):RestoreBounds;
-                WindowState=WindowState.Normal;
-            }
-            else SetCompact(true);
-            SetPin(true);
             if(!CapturePrivacy.TrySet(OwnHandle,true,out string problem))
             {
                 StealthToggle.IsChecked=false;
-                RestoreLayout();
                 Notify("隐身模式未开启。"+problem+" 请勿依赖屏幕排除。");
                 return;
             }
             stealth=true;
+            ApplyPrivateLayout(true);
+            SetPin(true);
             checkPrivacy.Start();
         }
         else
@@ -116,21 +141,16 @@ public partial class MainWindow
             protectionLost=false;
             checkPrivacy.Stop();
             HidePrivateSheet();
-            RestoreLayout();
+            ApplyPrivateLayout(false);
+            SetPin(wasPinned);
         }
         StealthToggle.IsChecked=enable;
         QuestionText.ToolTip=enable || current==null?null:Questions.Limit(current.Question,160);
         MiniLive.ToolTip=enable?null:MiniLive.Text;
-        MiniStart.ToolTip=enable?null:"Ctrl+R  ·  "+SourceLabel;
         ToolTipService.SetIsEnabled(QuestionText,!enable);
         ToolTipService.SetIsEnabled(MiniLive,!enable);
         ToolTipService.SetIsEnabled(Input,!enable);
-        HeaderFrame.Visibility=ShowWhen(!enable);
-        ChatActions.Visibility=ShowWhen(!compact);
-        ChatCaption.Visibility=ShowWhen(!enable);
-        PrivateStart.Visibility=PrivacyState.Visibility=ShowWhen(enable);
-        ChatBar.Margin=enable?new(12,9,12,1):compact?new(14,5,10,0):new(20,10,20,0);
-        UpdateChatBar();
+        RefreshStarterCaption();
         WarmWebIfIdle();
         if(current!=null) UpdateAnswer();
         if(enable)
@@ -144,7 +164,7 @@ public partial class MainWindow
     {
         protectionLost=false;
         LabelInk(PrivacyState,"Sea");
-        PrivacyState.Text="已启用捕获保护\n请核对共享预览";
+        PrivacyState.Text="捕获保护已开 · 请核对预览";
         PrivateStart.Visibility=Visibility.Visible;
     }
     private void RecheckPrivacy()
@@ -154,6 +174,7 @@ public partial class MainWindow
     }
     private void ShieldContent(string error)
     {
+        CancelLive();
         protectionLost=true;
         StopWebWarmup();
         // Once exclusion is lost, ignore already-posted speech as well as

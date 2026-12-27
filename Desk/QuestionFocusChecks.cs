@@ -68,6 +68,9 @@ internal static class QuestionFocusChecks
             var dense=Focus(metrics+"支付网关提供唯一交易流水号。"+"如何避免订单重复扣款？"+metrics);
             Verify(dense.Question.Contains("重复扣款") && dense.Context.Contains("唯一交易流水号"),
                 "an immediately preceding fact should beat unrelated numbered records");
+            var named=Focus("如何判断是哪种方法造成了漏检？","传送带使用 YOLOX 和 ByteTrack。"+metrics);
+            Verify(named.Context.Contains("YOLOX") && named.Context.Contains("ByteTrack"),
+                "numbered status updates cannot displace the named methods in a preceding premise");
             var imperative=Focus(voice+"拿你最近参与的项目举个例子"+voice);
             Verify(imperative.Question.Contains("参与的项目举个例子"),"implicit request inside unpunctuated speech");
             var changed=Focus("怎么快速定位交换机丢包"+voice+"更正一下改为局域网"+voice+"更正一下改为公网"+voice+

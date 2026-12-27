@@ -13,7 +13,7 @@ public partial class MainWindow
     private void VerifyModelSwitch(string folder,Action<string> log)
     {
         Verify(session==null && preparation==null && active==null && pending.Count==0 &&
-            current==null && history.Count==0 && speech.Count==0 && !compact && CanChooseAnswerModel,
+            current==null && history.Count==0 && speech.Count==0 && !stealth && CanChooseAnswerModel,
             "model selector fixture requires an idle blank window");
         var originalChat=currentChat;
         var savedOptions=options;
@@ -46,7 +46,7 @@ public partial class MainWindow
             history.Add(prompt);
             ShowTurn(prompt);
             History.IsEnabled=true;
-            HistoryLabel.Text="历史问题 1";
+            UpdateHistoryCount();
             ApplySettings(api,skipAuto:true);
             Verify(options.UsesApi && ActiveAnswerService==connection && EngineLabel.Text=="API 模型" &&
                 AutomationProperties.GetName(ModelEntry).Contains("下一问") && Origin.Text.Contains("本地模型") &&
@@ -59,7 +59,7 @@ public partial class MainWindow
                 !ModelEntry.ToolTip.ToString()!.Contains(api.Key) && !connection.ToString().Contains(api.Key),
                 "model picker service, settings and key privacy");
             Picture(Root,1054,705,Path.Combine(folder,"model-switch.png"),menu);
-            HistoryLabel.Text="历史问题 10000";
+            HistoryLabel.Text="10000";
             Picture(Root,842,521,Path.Combine(folder,"model-switch-narrow.png"));
             Verify(ModelChevron.TranslatePoint(new Point(ModelChevron.ActualWidth,0),ModelEntry).X<=ModelEntry.ActualWidth-4 &&
                 EngineLabel.TranslatePoint(new Point(EngineLabel.ActualWidth,0),ModelEntry).X<ModelEntry.ActualWidth-10,

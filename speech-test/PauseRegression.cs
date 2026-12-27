@@ -15,15 +15,28 @@ internal static class PauseRegression
         var gaps = new List<int?>();
         var drafts = new List<string>();
         var waits = new List<bool>();
+        var stable = new List<(int Time,string Text,int? Gap,bool Cut)>();
+        var finalInfo = new List<(int? Age,bool Cut)>();
+        int resumed = 0;
+        int voiceEnd = Array.FindLastIndex(example, x => Math.Abs((int)x) >= 82) + 1;
         int position = 0, failures = 0, checks = 0;
         int now() => position / 16;
         void Log(string value) => Console.WriteLine($"  {now(),6} ms {value}");
         engine.Partial += text => { drafts.Add(text); Log("P " + text); };
+        engine.StablePhrase += (text,gap,cut) =>
+        {
+            stable.Add((now(),text,gap,cut));
+            Log($"stable cut={cut} {text}");
+            Expect(waits.LastOrDefault() && drafts.LastOrDefault()==text && engine.DraftGapMs==gap,
+                "stable phrase must follow the matching preview and wait transition");
+        };
+        engine.SpeechResumed += () => { resumed++; Log("speech resumed"); };
         engine.Final += text =>
         {
             finals.Add((now(), text));
             gaps.Add(engine.PreviousGapMs);
-            Log($"F gap={engine.PreviousGapMs?.ToString() ?? "null"} {text}");
+            finalInfo.Add((engine.FinalSilenceMs,engine.ContinuesCut));
+            Log($"F gap={engine.PreviousGapMs?.ToString() ?? "null"} age={engine.FinalSilenceMs} {text}");
         };
         engine.WaitingChanged += b =>
         {
@@ -35,6 +48,7 @@ internal static class PauseRegression
         {
             engine.Flush();
             position = 0; finals.Clear(); drafts.Clear(); waits.Clear(); gaps.Clear();
+            stable.Clear(); finalInfo.Clear(); resumed=0;
             engine.SetPause(ms);
             Console.WriteLine($"{name} ({(ms == 0 ? "adaptive" : $"threshold {ms} ms")})");
         }
@@ -62,6 +76,7 @@ internal static class PauseRegression
             Feed(example.AsSpan(0, index), 517);
             Silence(gapMs);
             Expect(finals.Count == 0 && drafts.Count > 0 && waits.SequenceEqual([true]), "premature submission or missing retained prefix");
+            Expect(stable.Count==1 && resumed==0, "stable prefix exactly once, independent of draft count or pause duration");
             int atPause = drafts.Count - 1;
             Feed(example.AsSpan(index), 307);
             Expect(finals.Count == 0, "submitted while user resumed or before deadline");
@@ -69,6 +84,11 @@ internal static class PauseRegression
             Silence(finalDelay + 150);
             Expect(Complete(), "expected one complete demo question without duplicates");
             Expect(waits.SequenceEqual([true, false, true, false]), "pending/resume lifecycle");
+            Expect(resumed==1 && stable.Count==2 && finals.Count==1 && stable[1].Text==finals[0].Text &&
+                stable[1].Gap==gaps[0] && !stable[1].Cut && stable[1].Time<finals[0].Time,
+                "a real continuation replaces the prefix with one stable full question before final");
+            Expect(finalInfo.Count==1 && finalInfo[0].Age is int age &&
+                Math.Abs(age-(finals[0].Time-gapMs-voiceEnd/16))<150,"last-voice age follows samples, not processing time");
             Expect(finals.Count == 1 && finals[0].Time - 4250 - gapMs >= finalDelay - 100 &&
                 finals[0].Time - 4250 - gapMs <= finalDelay + 450, "pause counted more than once");
             Expect(atPause >= 0 && drafts.Skip(atPause).All(s => Content(s).Contains("请问")), "draft lost the first part");
@@ -106,6 +126,8 @@ internal static class PauseRegression
             Start("two long-separated questions");
             Feed(example); Silence(3000); Feed(example); Silence(3000);
             Expect(finals.Count == 2 && finals.All(p => Content(p.Text) == expected), "independent questions");
+            Expect(stable.Count==2 && resumed==0 && stable[0].Gap==null && stable[1].Gap==gaps[1] &&
+                stable[1].Gap>2000,"independent repeats each signal readiness with their own real gap");
 
             Start("explicit repeat with short gap");
             Feed(example); Silence(630); Feed(example); Silence(3000);
@@ -116,6 +138,7 @@ internal static class PauseRegression
             Feed(example.AsSpan(1540 * 16, 1330 * 16)); Silence(1750);
             Feed(example.AsSpan(2870 * 16)); Silence(2600);
             Expect(Complete(), "multiple pauses should retain all parts");
+            Expect(stable.Count==3 && resumed==2,"intermediate clauses each signal once");
 
             Start("low-level speech with a pause");
             var quiet = example.Select(x => (short)(x * .025)).ToArray();
@@ -129,6 +152,11 @@ internal static class PauseRegression
             Expect(finals.Count == 0 && waits.SequenceEqual([true]), "no automatic answer during pause");
             engine.Flush(); engine.Flush();
             Expect(finals.Count == 1 && finals[0].Text.Contains("数据库") && waits.SequenceEqual([true,false]), "Ctrl+J in silence");
+            Expect(stable.Count==1 && resumed==0,"flushing a waiting question does not mean the speaker resumed");
+            Start("manual break before any VAD endpoint");
+            Feed(example.AsSpan(0,voiceEnd),311);
+            engine.Flush(); engine.Flush();
+            Expect(finals.Count==1 && stable.Count==0 && resumed==0,"manual flush must not launch a speculative request");
             Start("stop during continuation");
             Feed(example.AsSpan(0, 2000 * 16)); Silence(1800);
             Feed(example.AsSpan(2000 * 16, 2290 * 16), 781);
@@ -158,9 +186,13 @@ internal static class PauseRegression
             Expect(gaps.Count >= 2 && gaps[0] == null && gaps[1] is >= 1200 and <= 1800, "54s safety boundary retains the real pause");
             Start("long continuous speech");
             for (int i = 0; i < 15; ++i) Feed(example.AsSpan(1060 * 16, 2400 * 16));
+            Expect(stable.Count==0 && resumed==0,"continuous previews and the forced cut are not waiting endpoints");
+            Silence(6700);
             engine.Flush(); engine.Flush();
             Expect(finals.Count >= 2 && finals[0].Time <= 27500, "continuous hard limit");
             Expect(gaps.Count >= 2 && gaps[0] == null && gaps[1] is >= 0 and <= 200, "27s safety cut does not invent silence");
+            Expect(stable.Count==1 && stable[0].Cut && finalInfo[^1].Cut && stable[0].Gap==gaps[^1] &&
+                stable[0].Text==finals[^1].Text,"stable hint preserves the safety-cut marker of its final");
             Start("recovery after long speech");
             Feed(example); Silence(3000);
             Expect(Complete(), "recovery after forced cut");
@@ -171,6 +203,7 @@ internal static class PauseRegression
         int last = drafts.Count;
         engine.Dispose(); engine.Dispose();
         Expect(finals.Count == 0 && drafts.Count == last && waits.SequenceEqual([true,false]), "Dispose published remaining content");
+        Expect(stable.Count==1 && resumed==0,"dispose is not a resumption");
         if (!stress)
         {
             using var native = new Transcriber();

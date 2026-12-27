@@ -86,9 +86,13 @@ public partial class MainWindow
     {
         var focus=QuestionFocus.Extract(turn.Question,turn.Context,cfg.Remote,ct);
         var memory=ConversationMemory.Select(rows,focus.Question,focus.Context,cfg.Remote,ct);
-        var prompt=Questions.Build(cfg,focus.Question,focus.Context,memory?.Lookup);
+        // Rank prior exchanges with the complete context before narrowing the
+        // evidence for a single low-latency spoken response.
+        var fullContext=focus.Context;
+        if(turn.Live && cfg.ModelAnalysis && cfg.Project?.Strict!=true)focus=LiveFocus.Compact(focus,cfg.Remote);
+        var prompt=Questions.Build(cfg,focus.Question,focus.Context,memory?.Lookup,fullContext);
         var none=new ConversationMemory.HistoryInput("",[]);
-        if(turn.Demo || !cfg.ModelAnalysis || cfg.Project?.Strict==true || !cfg.Remote && !LocalBrain.Installed)
+        if(turn.Live || turn.Demo || !cfg.ModelAnalysis || cfg.Project?.Strict==true || !cfg.Remote && !LocalBrain.Installed)
             return new(focus,memory,prompt,none,null);
 
         var older=none;

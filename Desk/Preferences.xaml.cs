@@ -24,7 +24,7 @@ public partial class Preferences : Window
         Width=Math.Min(Width,SystemParameters.WorkArea.Width-8);
         Shortcuts.ItemsSource=new Dictionary<string,string> {
             ["Ctrl + R"]="开始或停止收听",["Ctrl + J"]="立即断句",
-            ["Ctrl + M"]="切换精简窗口",["Ctrl + L"]="定位到提问框",
+            ["Ctrl+Shift+H"]="隐身模式",["Ctrl + L"]="定位到提问框",
             ["Ctrl + ,"]="调整外观和字体",["Ctrl + 0"]="恢复不透明",
             ["Ctrl + B"]="项目资料",["Ctrl + 滚轮"]="调整回答字号",
             ["Enter"]="提交问题",["Shift + Enter"]="插入换行"
@@ -49,7 +49,7 @@ public partial class Preferences : Window
         Stream.IsChecked=saved.Stream;
         RememberApi.IsChecked=persisted??true;
         ForgetApi.Visibility=service!=null || current.Remote || hadDisk?Visibility.Visible:Visibility.Collapsed;
-        ServiceHint.Text=service==null && !current.Remote?"配置一次 API，随后可在「回答建议」旁切换模型。":
+        ServiceHint.Text=service==null && !current.Remote?"配置后可在「回答」旁切换模型。":
             (hadDisk?"已保存在本机":"本次运行可用")+"  ·  "+Questions.Limit(saved.Model,32);
         AllowProjectApi.Visibility=current.Project==null ? Visibility.Collapsed : Visibility.Visible;
         AllowProjectApi.IsEnabled=current.Project is {Strict:false};
@@ -71,8 +71,8 @@ public partial class Preferences : Window
     }
     private void Inform(string? text=null,string color="Muted")
     {
-        Detail.Text=text??(Provider.SelectedIndex!=1?"切换模型会停止正在生成的回答，已有概览和原文索引会保留。":
-            Remember?"使用当前 Windows 账户加密保存 API 配置。重启后可直接切换，不保存资料授权。":
+        Detail.Text=text??(Provider.SelectedIndex!=1?"切换模型会停止生成，保留资料和概览。":
+            Remember?"配置用 Windows 账户加密保存，资料授权不会保留。":
             hadDisk?"仅本次使用。应用后会移除本机保存的 API 配置。":"仅本次使用。退出听答后清除 API 配置。");
         Detail.SetResourceReference(TextBlock.ForegroundProperty,color);
     }
@@ -88,8 +88,8 @@ public partial class Preferences : Window
     private void RefreshModelTip()
     {
         LocalTip.Text=LocalBrain.Installed
-            ? "SenseVoiceSmall 负责语音转写，Qwen3 负责生成回答。\n可离线使用，无需 API 密钥。首次使用时会加载模型。"
-            : "转写模型已随程序提供。要在本机生成回答，请点右上角「本地模型信息」，下载模型或选取已有文件。";
+            ? "语音和问答均在本机处理，首次使用需加载模型。"
+            : "已支持转写。点「本地模型信息」下载或选取回答模型。";
     }
     private void ShowLocalModels(object sender,RoutedEventArgs e)
     {
@@ -143,21 +143,21 @@ public partial class Preferences : Window
         var project=Result.Project;
         AnalysisHint.Text=project?.Strict==true?"仅依据资料回答时，暂停模型分析。":
             ModelAnalysis.IsChecked!=true?"从原话和历史问答中筛选相关片段。":
-            Provider.SelectedIndex==1?"用当前模型提炼长问题、总结对话，可能多一次付费请求。":
-            "由本地模型提炼长问题、总结较早对话，可能需要多等一会儿。";
+            Provider.SelectedIndex==1?"本机预读，定稿后发送。手动提问可能多一次付费请求。":
+            "边听边分析，停顿时起草。手动提问可单独总结。";
         bool allow=project is {Strict:false} && AllowProjectApi.IsChecked==true;
         Save.Content=Provider.SelectedIndex!=1 ? "应用" : project!=null && !allow ? "保存配置" : "应用并使用 API";
-        if(project==null)
-            PrivacyTip.Text="外部模型会收到问题、相关转写和本聊天的相关问答节选和要点。语音留在本机。请确认有权分享，服务商可能收费或留存文字。";
-        else if(project.Strict)
-            PrivacyTip.Text="已开启「仅依据资料回答」，问题和资料都留在本机。要使用外部模型，请先在项目资料中关闭此选项。";
-        else
-            PrivacyTip.Text=(allow ? "将发送" : "未勾选时仅用本地模型，未安装则查找原文。勾选后会发送")+
-                "问题、相关资料、转写和本聊天的相关问答节选和要点"+
-                "。"+
-                "请确认有权分享，服务商可能收费或留存文字。";
-        if(ModelAnalysis.IsChecked==true && project?.Strict!=true)PrivacyTip.Text+="分析时会另发相关发言或已允许参考的历史片段。";
-        if(web && (project==null || allow))PrivacyTip.Text+="相关网页摘录或内置说明也会随问题发送。";
+        if(project?.Strict==true)
+        {
+            PrivacyTip.Text="仅查原文，当前聊天不使用 API。可在「资料」中更改。";
+            return;
+        }
+        string documents=project==null?"":"、相关资料";
+        string pages=web?"、网页摘录或内置说明":"";
+        PrivacyTip.Text=(project!=null && !allow?"未勾选时仅在本机处理。勾选后":"")+
+            "API 会收到问题、相关转写"+documents+"、获准的问答片段和要点"+pages+"。"+
+            (ModelAnalysis.IsChecked==true?"手动分析可另发相关片段。":"")+
+            "语音留在本机。请确认有权分享，服务商可能收费或留存文字。";
     }
     private Options? Config()
     {

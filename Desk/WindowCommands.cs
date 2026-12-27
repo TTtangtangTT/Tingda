@@ -61,69 +61,12 @@ public partial class MainWindow
     private void SetPin(bool value)
     {
         Topmost = value;
-        PinText.Text = Topmost ? "已置顶" : "置顶";
+        string action=Topmost?"取消置顶":"置顶";
+        Pin.ToolTip=action;
+        System.Windows.Automation.AutomationProperties.SetName(Pin,action);
         PinIcon.Text = Topmost ? "\uE77A" : "\uE718";
         SetBack(Pin, Topmost ? "Wash" : "TransparentBrush");
         SetInk(Pin, Topmost ? "Sea" : "ButtonInk");
-    }
-    private void CompactClick(object sender, RoutedEventArgs e) => SetCompact(!compact);
-    internal void SetCompact(bool enabled)
-    {
-        if (enabled == compact || stealth) return;
-        if(enabled) HideChats();
-        ChatActions.Visibility=ShowWhen(!enabled);
-        ChatBar.Margin=enabled ? new(14,5,10,0) : new(20,10,20,0);
-        compact = enabled;
-        if (enabled)
-        {
-            previousState = WindowState;
-            previousBounds = WindowState == WindowState.Normal ? new Rect(double.IsNaN(Left) ? 50 : Left, double.IsNaN(Top) ? 50 : Top, Width, Height) : RestoreBounds;
-            WindowState = WindowState.Normal;
-        }
-        foreach (UIElement elem in new UIElement[] { LeftPanel, AppName, HeaderDivider, ScenePicker, NotesButton, SettingsButton, ToolDivider, Footer, AnswerTag, Origin, LookLabel, AnswerSymbol })
-            elem.Visibility = ShowWhen(!enabled);
-        MiniBar.Visibility = ShowWhen(enabled && session != null);
-        LookButton.Width=enabled?38:74;
-        LookButton.InvalidateMeasure();
-        LookLabel.InvalidateMeasure();
-        MiniStart.Visibility = ShowWhen(enabled);
-        FitAnswerHeader();
-        AnswerHeader.Margin = enabled ? new(14, 4, 5, 3) : new(20, 11, 14, 10);
-        QuestionFrame.Margin = enabled ? new(10, 1, 10, 1) : new(18, 3, 18, 2);
-        QuestionFrame.Padding = enabled ? new(8, 4, 3, 4) : new(14, 11, 7, 12);
-        QuestionText.MaxHeight = enabled ? 56 : 84;
-        Output.Margin = enabled ? new(12, 5, 6, 2) : new(21, 12, 12, 4);
-        Composer.Margin = enabled ? new(10, 0, 10, 10) : new(17, 0, 17, 17);
-        Composer.Padding = enabled ? new(8, 4, 5, 4) : new(11, 9, 10, 9);
-        AnswerTools.Margin = enabled ? new(5, 0, 4, 3) : new(13, 4, 15, 9);
-        Input.MaxLines = enabled ? 2 : 4;
-        TopBar.Margin = enabled ? new(13, 7, 10, 7) : new(23, 14, 23, 14);
-        ContentGrid.Margin = enabled ? new(8) : new(20, 10, 20, 0);
-        Starter.Margin = enabled ? new(16, 4, 13, 4) : new(31, 12, 28, 16);
-        StarterHeading.FontSize = enabled ? 18 : 25;
-        PromptNotes.Visibility = ShowWhen(!enabled);
-        InputHint.Text = enabled ? "输入问题" : "输入或修改问题，按 Enter 发送";
-        LeftColumn.MinWidth = enabled ? 0 : 325;
-        LeftColumn.Width = enabled ? new GridLength(0) : new GridLength(36, GridUnitType.Star);
-        CompactText.Text = enabled ? "完整窗口" : "精简窗口";
-        CompactIcon.Text = enabled ? "\uE740" : "\uE73F";
-        MinWidth = enabled ? 395 : 858;
-        MinHeight = enabled ? 480 : 560;
-        if (enabled)
-        {
-            double oldWidth = ActualWidth;
-            Width = 466;
-            Height = Math.Min(584, SystemParameters.WorkArea.Height);
-            if (IsLoaded && double.IsFinite(Left)) Left += Math.Max(0, oldWidth - Width);
-            MiniStart.ToolTip = "Ctrl+R  ·  " + SourceLabel;
-        }
-        else
-        {
-            Width = previousBounds.Width; Height = previousBounds.Height;
-            Left = previousBounds.X; Top = previousBounds.Y;
-            WindowState = previousState;
-        }
-        UpdateChatBar();
     }
     private void WindowKeys(object sender, KeyEventArgs e)
     {
@@ -146,9 +89,9 @@ public partial class MainWindow
         }
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         if (protectionLost || confirmation!=null) { e.Handled=true; return; }
-        if(stealth && e.Key is Key.OemComma or Key.B or Key.NumPad0 or Key.D0 or Key.M or Key.N or Key.S)
+        if(stealth && e.Key is Key.OemComma or Key.B or Key.NumPad0 or Key.D0 or Key.N or Key.S)
         {
-            Notify("隐身模式下已锁定窗口设置。关闭后可切换聊天、编辑资料或调整透明度。");
+            Notify("请先退出隐身模式。");
             e.Handled=true;
             return;
         }
@@ -167,7 +110,6 @@ public partial class MainWindow
             case Key.OemMinus: ChangeSize(-1); break;
             case Key.R: if (!e.IsRepeat && Start.IsEnabled) StartClick(sender, e); break;
             case Key.J: if (!stopping && running && session?.Demo == false) session.FlushPhrase(); break;
-            case Key.M: if(!e.IsRepeat) SetCompact(!compact); break;
             case Key.L: Input.Focus(); Input.SelectAll(); break;
             default: return;
         }
@@ -175,6 +117,7 @@ public partial class MainWindow
     }
     private void CloseApp(object? sender, EventArgs e)
     {
+        CancelLive();
         closing = true;
         if (handle is { IsDisposed:false }) handle.RemoveHook(FollowWindows);
         timer.Stop();

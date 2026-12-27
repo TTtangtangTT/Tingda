@@ -44,7 +44,7 @@
      </StackPanel>
     </Grid>
     <DockPanel Margin="0,12,0,0" VerticalAlignment="Center">
-     <CheckBox x:Name="ModelAnalysis" Content="模型分析" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="让当前回答模型提炼长发言里的问题和条件，总结相关的较早对话。关闭后仍会从原文筛选相关片段。"/>
+     <CheckBox x:Name="ModelAnalysis" Content="模型分析" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="实时收听时在本机预读。手动提问时可让当前模型提炼长发言、总结较早对话。关闭后仍会筛选原文。"/>
      <TextBlock x:Name="AnalysisHint" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Center"/>
     </DockPanel>
     <StackPanel x:Name="LocalPane" Margin="0,11,0,0">
@@ -64,11 +64,11 @@
        <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
      </ItemsControl>
-     <TextBlock Style="{StaticResource Caption}" Margin="0,12,0,0" Text="自动识别可能漏掉提问。点击转写可直接作答，右键可先修改文字。"/>
+     <TextBlock Style="{StaticResource Caption}" Margin="0,12,0,0" Text="点击转写可提问，右键可修改。"/>
     </StackPanel>
     <StackPanel x:Name="OnlinePane" Visibility="Collapsed" Margin="0,13,0,0">
      <DockPanel>
-      <Button x:Name="DeepSeekPreset" DockPanel.Dock="Right" Style="{StaticResource Preset}" Content="填入 DeepSeek 官方配置"
+      <Button x:Name="DeepSeekPreset" DockPanel.Dock="Right" Style="{StaticResource Preset}" Content="填入 DeepSeek 配置"
               Click="UseDeepSeek" ToolTip="填入官方地址和 Flash 型号，切换服务会清空密钥。"/>
       <TextBlock Text="Chat Completions 地址" FontSize="13" VerticalAlignment="Center"/>
      </DockPanel>
@@ -106,7 +106,7 @@
      </DockPanel>
      <DockPanel Margin="0,1,0,10">
       <Button x:Name="Test" Click="TestConnection" Content="测试连接" Foreground="{DynamicResource Sea}" FontSize="13" Padding="12,7" Margin="0,0,10,0"/>
-      <TextBlock Style="{StaticResource Caption}" Text="只发送固定测试语，不含问题或资料。可能产生少量费用。"/>
+      <TextBlock Style="{StaticResource Caption}" Text="仅发测试语，不带资料，可能收费。"/>
      </DockPanel>
      <Border Background="{DynamicResource AlertBackground}" Padding="12,8" CornerRadius="8">
       <StackPanel>

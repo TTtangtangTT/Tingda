@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Threading.Channels;
 using NAudio.Wave;
 
 namespace EchoDesk;
@@ -9,37 +8,52 @@ namespace EchoDesk;
 internal sealed class ListeningSession(bool demo, string? device, bool fastDemo = false, PlaybackApp? application = null)
 {
     internal int ExamplePauseMs { get; init; } = 2200;
+#if VERIFICATION
+    internal bool RealTimeTail { get; init; }
+    internal long ExampleStartTimestamp { get; private set; }
+    internal double ExampleVoiceEndMs { get; private set; }
+    private int exampleFinals;
+#endif
     public bool Demo => demo;
     public event Action? Ready;
     public event Action<string,int?>? Interim;
     public event Action<bool>? WaitingChanged;
+    public event Action<string,int?,bool>? StablePhrase;
+    public event Action? SpeechResumed;
     public event Action<string,int?,bool>? Final;
-    public event Action? Backlog;
-    private readonly Channel<short[]> queue = Channel.CreateBounded<short[]>(
-        new BoundedChannelOptions(320) { SingleReader = true, SingleWriter = false });
+    // Sample-clock age at the corresponding Final. Read before dispatching.
+    internal int? FinalSilenceMs { get; private set; }
+    private readonly SpeechQueue queue = new();
+    public event Action? Backlog { add=>queue.Backlog+=value; remove=>queue.Backlog-=value; }
+    internal int SegmentVersion=>queue.SegmentVersion;
+    // Capture this inside ASR callbacks, then compare with SegmentVersion
+    // again on the UI thread before using the text or starting any work.
+    internal int RecognizingVersion=>queue.RecognizingVersion;
+    internal void DiscardPendingSpeech()=>queue.DiscardPendingSpeech();
     private readonly CancellationTokenSource stop = new();
-    private int level, dropped;
+    private int level;
     private long lastSound, started;
     private volatile bool abort;
 
     public int TakeLevel() => Interlocked.Exchange(ref level, 0);
     public TimeSpan Elapsed => started == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(Interlocked.Read(ref started));
     public TimeSpan QuietFor => lastSound == 0 ? Elapsed : Stopwatch.GetElapsedTime(Interlocked.Read(ref lastSound));
-    public void FlushPhrase() => queue.Writer.TryWrite([]);
+    public void FlushPhrase() => queue.FlushPhrase();
     public void Stop(bool discard = false)
     {
         if (discard) abort = true;
         stop.Cancel();
-        queue.Writer.TryComplete();
+        queue.Complete();
     }
     private void Feed(short[] samples)
     {
+        int version=SegmentVersion;
         if (stop.IsCancellationRequested) return;
         int peak = 0;
         for (int i = 0; i < samples.Length; i++) peak = Math.Max(peak, Math.Abs((int)samples[i]));
         if (peak > 90) Interlocked.Exchange(ref lastSound, Stopwatch.GetTimestamp());
         if (peak > Volatile.Read(ref level)) Interlocked.Exchange(ref level, peak);
-        if (!queue.Writer.TryWrite(samples) && !stop.IsCancellationRequested && Interlocked.Increment(ref dropped) == 1) Backlog?.Invoke();
+        queue.Push(samples,version);
     }
     private async Task FeedExampleAsync()
     {
@@ -51,12 +65,20 @@ internal sealed class ListeningSession(bool demo, string? device, bool fastDemo 
             var buffer = new byte[640];
             var clock = Stopwatch.StartNew();
             int played = 0;
-            async ValueTask Step(short[] samples)
+            bool paced = !fastDemo;
+#if VERIFICATION
+            ExampleStartTimestamp = Stopwatch.GetTimestamp();
+            paced |= RealTimeTail;
+#endif
+            async ValueTask Step(short[] samples,bool tail=false)
             {
+                // A fast offline replay can fill the queue before RunAsync
+                // even starts the decoder. Only this synthetic source can wait.
+                if(!paced && !await queue.WaitForDemoSpaceAsync(stop.Token).ConfigureAwait(false))return;
                 Feed(samples);
                 played += 20;
                 int remaining = played - (int)clock.ElapsedMilliseconds;
-                if (!fastDemo && remaining > 0) await Task.Delay(remaining,stop.Token).ConfigureAwait(false);
+                if (paced && !tail && remaining > 0) await Task.Delay(remaining,stop.Token).ConfigureAwait(false);
             }
             while (!stop.IsCancellationRequested)
             {
@@ -64,6 +86,12 @@ internal sealed class ListeningSession(bool demo, string? device, bool fastDemo 
                 if (count <= 0) break;
                 var chunk = new short[320];
                 Buffer.BlockCopy(buffer, 0, chunk, 0, count);
+#if VERIFICATION
+                // Track raw PCM before any VAD gain or zero padding. 'played'
+                // already includes the actual length of an inserted pause.
+                int last = Array.FindLastIndex(chunk, x => Math.Abs((int)x) >= 82);
+                if (last >= 0) ExampleVoiceEndMs = played + (last + 1) / 16d;
+#endif
                 await Step(chunk).ConfigureAwait(false);
                 // Simulate an interviewer pausing after "为什么". This uses the
                 // identical recognition path as a meeting, with no audio device.
@@ -71,12 +99,23 @@ internal sealed class ListeningSession(bool demo, string? device, bool fastDemo 
                     for (int i=0; i<ExamplePauseMs/20 && !stop.IsCancellationRequested; i++)
                         await Step(new short[320]).ConfigureAwait(false);
             }
+#if VERIFICATION
+            if (RealTimeTail)
+            {
+                // Let the ordinary pause detector finish the question at
+                // recording speed. Bound the wait if no speech was decoded.
+                int before = Volatile.Read(ref exampleFinals);
+                for (int i=0; i<340 && Volatile.Read(ref exampleFinals)==before && !stop.IsCancellationRequested; i++)
+                    await Step(new short[320]).ConfigureAwait(false);
+            }
+            else
+#endif
             if (!stop.IsCancellationRequested)
-                for (int i = 0; i < 38; i++) Feed(new short[320]);
+                for (int i = 0; i < 38; i++) await Step(new short[320],tail:true).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-        catch (Exception ex) { queue.Writer.TryComplete(ex); }
-        finally { queue.Writer.TryComplete(); }
+        catch (Exception ex) { queue.Complete(ex); }
+        finally { queue.Complete(); }
     }
 
     public Task RunAsync() => Task.Run(async () =>
@@ -90,7 +129,7 @@ internal sealed class ListeningSession(bool demo, string? device, bool fastDemo 
         void OnFault(string text)
         {
             inputFailure = new InvalidOperationException(text);
-            queue.Writer.TryComplete();
+            queue.Complete();
         }
         if (program != null)
         {
@@ -113,28 +152,43 @@ internal sealed class ListeningSession(bool demo, string? device, bool fastDemo 
             var example = demo ? FeedExampleAsync() : Task.CompletedTask;
             using var stopAudio = stop.Token.Register(() =>
             {
-                queue.Writer.TryComplete();
+                queue.Complete();
                 _ = Task.Run(() => { source?.Stop(); program?.Stop(); });
             });
             // Buffer the first words while the local recognizer is loading.
             using var asr = new Transcriber(0);
-            asr.Partial += s => { if (!abort) Interim?.Invoke(s,asr.DraftGapMs); };
-            asr.WaitingChanged += waiting => { if (!abort) WaitingChanged?.Invoke(waiting); };
-            asr.Final += s => { if (!abort && !string.IsNullOrWhiteSpace(s)) Final?.Invoke(s.Trim(),asr.PreviousGapMs,asr.ContinuesCut); };
-            while (await queue.Reader.WaitToReadAsync().ConfigureAwait(false))
+            bool Current()=>!abort && queue.Current;
+            queue.Interrupted += () =>
+            {
+                if(!Current())return;
+                SpeechResumed?.Invoke();
+                Interim?.Invoke("",null);
+            };
+            asr.Partial += s => { if (Current()) Interim?.Invoke(s,asr.DraftGapMs); };
+            asr.WaitingChanged += waiting => { if (Current()) WaitingChanged?.Invoke(waiting); };
+            // Stop still drains a pending Final. Do not start new speculative
+            // work for buffered samples once the user stopped listening.
+            asr.StablePhrase += (text,gap,cut) => { if (Current() && !stop.IsCancellationRequested) StablePhrase?.Invoke(text,gap,cut); };
+            asr.SpeechResumed += () => { if (Current() && !stop.IsCancellationRequested) SpeechResumed?.Invoke(); };
+            asr.Final += s =>
+            {
+                if (!Current() || string.IsNullOrWhiteSpace(s)) return;
+                FinalSilenceMs=asr.FinalSilenceMs;
+#if VERIFICATION
+                if (demo && RealTimeTail) Interlocked.Increment(ref exampleFinals);
+#endif
+                Final?.Invoke(s.Trim(),asr.PreviousGapMs,asr.ContinuesCut);
+            };
+            while (await queue.WaitToReadAsync().ConfigureAwait(false))
             {
                 if (stop.IsCancellationRequested) { source?.Stop(); program?.Stop(); }
-                while (queue.Reader.TryRead(out var samples))
-                {
-                    if (abort) return;
-                    if (samples.Length == 0) asr.Flush();
-                    else asr.Push(samples);
-                }
+                while (!abort && queue.TryProcess(asr)) { }
+                if (abort) return;
             }
             await example.ConfigureAwait(false);
             source?.Stop();
             program?.Stop();
-            if (!abort) asr.Flush();
+            if (!abort) queue.Finish(asr);
             if (inputFailure != null && !stop.IsCancellationRequested) throw inputFailure;
         }
         finally { stop.Cancel(); }

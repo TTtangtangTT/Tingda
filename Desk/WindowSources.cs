@@ -140,11 +140,16 @@ public partial class MainWindow
         if (session != null)
         {
             stopping = true;
+            CancelLive();
             session.Stop();
             AudioControls();
             return;
         }
         if (!Start.IsEnabled || !SourceReady || closing || protectionLost || confirmation!=null || chatBusy) return;
+        // Load weights while selecting the meeting source and confirming
+        // consent. This performs no recording and submits no user content.
+        if(Policy!=AutoMode.Manual && !options.UsesApi && options.Project?.Strict!=true && LocalBrain.Installed)
+            _=WarmAsync(AnswerOptions(false));
         var startChat=currentChat;
         int startScope=options.Scope;
         bool privateStart=stealth;
@@ -172,7 +177,7 @@ public partial class MainWindow
             var detail = (appMode ? $"将自动匹配「{SourceLabel}」的音频，只收听匹配到的进程和它的子进程。" +
                     (AppPicker.Selected!.Group.Browser ? "同一浏览器的其他标签页也可能被收听。" : "") :
                 "将收听所选播放设备的全部声音，包括其他应用。") + "不会打开麦克风，也不会保存录音。\n\n" +
-                (options.UsesApi ? "已开启外部接口，问题、相关转写、资料和本聊天的相关问答节选和要点会发送给所选服务。合并补充会重新请求，模型分析也可能另发相关片段并产生费用。\n\n" : "") +
+                (options.UsesApi ? "已开启外部接口，问题、相关转写、资料和本聊天的相关问答节选和要点会发送给所选服务。临时转写留在本机。定稿后才发送，合并补充会重新请求，可能产生费用。\n\n" : "") +
                 "请确认参与者知情同意，且活动规则允许使用辅助工具。";
             if (!await ConfirmListening(detail) || closing || protectionLost || privateStart!=stealth || startChat!=currentChat || startScope!=options.Scope) return;
             consented = true;

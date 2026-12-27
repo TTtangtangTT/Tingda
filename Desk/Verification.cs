@@ -109,6 +109,14 @@ public partial class MainWindow
         Verify(OnlineAnswer.Validate(fake with { Endpoint="https://example.org/path",Key="test" })==null, "valid endpoint");
     }
 
+    private void VerifyPrivateLayout(bool enabled)
+    {
+        _=new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+        SetPrivacy(enabled);
+        Verify(stealth==enabled && HeaderFrame.Visibility==ShowWhen(!enabled) && LeftPanel.Visibility==ShowWhen(!enabled) &&
+            StealthToggle.IsChecked==enabled && (!enabled || Topmost && !protectionLost),"single protected floating layout");
+    }
+
     internal async Task VerifyApp(string folder, Action<string> log)
     {
         string Out(string name) => Path.Combine(folder, name);
@@ -118,6 +126,63 @@ public partial class MainWindow
             while (!predicate()) { if (sw.Elapsed.TotalSeconds > seconds) throw new TimeoutException("Wait " + Status.Text + " " + NoticeText.Text); await Task.Delay(55); }
         }
         void Save(string name, int width = 1054, int height = 705) => Picture(Root,width,height,Out(name+".png"));
+        if(Environment.GetEnvironmentVariable("ECHODESK_LAYOUT_ONLY")=="1")
+        {
+            SetSourceMode(true);
+            AppPicker.Populate(AppEntry.Describe(AppCatalog.Group(
+                [new PlaybackApp(991,"wemeetapp",132000000000000000L,true,true,true)])),null,true);
+            AudioControls();
+            Save("home");
+            Save("home-small",764,481);
+            Verify(SettingsButton.ActualWidth>=32 && LookButton.ActualWidth>=32 && ChatCaption.ActualWidth>20 &&
+                StealthToggle.ActualWidth>=34 && !stealth && LeftPanel.Visibility==Visibility.Visible &&
+                ChatBar.ActualHeight<=42,"single normal toolbar");
+            VerifyPrivateLayout(true);
+            Save("waiting",379,441);
+            VerifyPrivateLayout(false);
+            Ask("请简单介绍一下你自己。","手动提问","");
+            Save("answered");
+            VerifyPrivateLayout(true);
+            Save("private",450,480);
+            VerifyPrivateLayout(false);
+            Save("restored",764,481);
+            Verify(Output.Text.Contains("[姓名]") && !Topmost && !stealth,"full answer on restore");
+            log("PASS single toolbar, narrow window, private protection, response and restore");
+            Close();
+            return;
+        }
+        if(Environment.GetEnvironmentVariable("ECHODESK_LIVEDRAFT_ONLY")=="1")
+        {
+            await VerifyLiveDraft(log);
+            Close();
+            return;
+        }
+        if(Environment.GetEnvironmentVariable("ECHODESK_LIVEPROJECT_ONLY")=="1")
+        {
+            await VerifyLiveProject(folder,log);
+            Close();
+            return;
+        }
+        if(Environment.GetEnvironmentVariable("ECHODESK_LIVEAUDIO_ONLY")=="1")
+        {
+            await VerifyLiveAudio(log);
+            Close();
+            return;
+        }
+        if(Environment.GetEnvironmentVariable("ECHODESK_LIVELATENCY_ONLY")=="1")
+        {
+            await VerifyLiveLatency(folder,log);
+            Close();
+            return;
+        }
+        if(Environment.GetEnvironmentVariable("ECHODESK_LIVEAPI_ONLY")=="1")
+        {
+            QuestionFocusChecks.Run(log);
+            LiveFocusChecks.Run(log);
+            await VerifyLiveApi(folder,log);
+            Close();
+            return;
+        }
         if(Environment.GetEnvironmentVariable("ECHODESK_SEMANTICAPI_ONLY")=="1")
         {
             QuestionFocusChecks.Run(log);
@@ -298,13 +363,13 @@ public partial class MainWindow
         AcceptText("您在这个项目中主要负责哪些工作？");
         Verify(Output.FontSize == 34 && Output.FontWeight == FontWeights.Bold && TextBlock.GetLineHeight(Output)==71, "live reading layout");
         Save("night-answer");
-        SetCompact(true);
+        VerifyPrivateLayout(true);
         Save("night-mini",379,441);
         style.TypeSize.Value=19;
         style.Leading.Value=155;
         Click(style.BoldToggle);
-        Save("night-compact",450,545);
-        SetCompact(false);
+        Save("night-private",450,545);
+        VerifyPrivateLayout(false);
         AutoPicker.SelectedIndex=0;
         foreach(var mode in new[]{"Light","Dark"})
         foreach(var color in Palette.Swatches.Select(x=>x.Hex).Concat(new[]{"#000000","#FFFFFF","#F9FF12","#000015","#D9ADA7"}))
@@ -345,14 +410,14 @@ public partial class MainWindow
             CompareViews(Out("preview.png"));
             Save("narrow-project",842,521);
             Verify(ReferenceLabel.Visibility==Visibility.Collapsed && CheckReference.Visibility==Visibility.Visible && EngineLabel.ActualWidth>=49,"narrow reference control");
-            Verify(LookLabel.Visibility==Visibility.Visible && LookLabel.ActualWidth>=26,"appearance command restored after compact: "+LookLabel.Visibility+" "+LookLabel.ActualWidth);
+            Verify(LookButton.IsEnabled && LookButton.ActualWidth>=32 && HeaderFrame.Visibility==Visibility.Visible,"appearance command restored on leaving private mode");
             options=new Options();
             ResetSession();
             Ask("请简单介绍一下你自己。", "试用", "");
-            SetCompact(true);
-            Save("compact", 450, 545);
+            VerifyPrivateLayout(true);
+            Save("private", 450, 545);
             Save("mini", 379, 441);
-            SetCompact(false);
+            VerifyPrivateLayout(false);
             Save("restored");
             Close();
             return;
@@ -389,10 +454,10 @@ public partial class MainWindow
         Verify(Feed.Children.Count==1,"exactly one visible transcript item after the pause");
         CompareTranscript(pausedLine,CaptureLine((FrameworkElement)Feed.Children[0]),Out("joined-demo.png"));
         await VerifyLongAudio(folder,log);
-        SetCompact(true);
-        Save("compact",450,545);
+        VerifyPrivateLayout(true);
+        Save("private",450,545);
         Save("mini",379,441);
-        SetCompact(false);
+        VerifyPrivateLayout(false);
         await VerifyLocalInterruption(log);
         ResetSession();
         options = options with { Project=ProjectLibrary.Create([],"我是小陈，计算机专业的应届生。在校园二手交易系统中，我负责搜索和订单功能。",CancellationToken.None) };

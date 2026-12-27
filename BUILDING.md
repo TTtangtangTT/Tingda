@@ -1,4 +1,4 @@
-# 听答 v1.7.0 构建与测试
+# 听答 v1.8.0 构建与测试
 
 只改 C# 或 XAML 时，准备好编译依赖就能生成程序并跑五组测试。需要实际转写、在本机生成回答或验证完整应用时，再准备运行文件。
 
@@ -40,7 +40,7 @@
 
 ## 3. 配合 Windows 运行包构建
 
-下载[听答 Windows x64 运行包](https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip)，解压到可写目录。链接指向最新版，复现旧版时请选与源码版本一致的运行包。把下面的 `$app` 改为直接包含 `听答 1.7.exe`、`speech/`、`brain/` 和 `licenses/` 的目录。
+下载[听答 Windows x64 运行包](https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip)，解压到可写目录。链接指向最新版，复现旧版时请选与源码版本一致的运行包。把下面的 `$app` 改为直接包含 `听答 1.8.exe`、`speech/`、`brain/` 和 `licenses/` 的目录。
 
 ```powershell
 $app = 'D:\听答'
@@ -51,7 +51,7 @@ $app = 'D:\听答'
 
 GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB 的 Qwen 回答模型需单独准备**。仅转写和使用外部接口回答时可跳过。
 
-要在本机回答或执行完整验证，请打开 **`$app` 里的「听答 1.7.exe」**，点击「获取模型」→「下载回答模型」。已有文件可点「选取已有文件」。听答先校验，再把文件放入当前程序旁的 `brain/`。若在构建前完成安装，上述构建会一并复制模型。若已安装在 `build/app`，可把 `$app` 改为该目录的绝对路径用于下一节的验证。
+要在本机回答或执行完整验证，请打开 **`$app` 里的「听答 1.8.exe」**，点击「获取模型」→「下载回答模型」。已有文件可点「选取已有文件」。听答先校验，再把文件放入当前程序旁的 `brain/`。若在构建前完成安装，上述构建会一并复制模型。若已安装在 `build/app`，可把 `$app` 改为该目录的绝对路径用于下一节的验证。
 
 ## 4. 完整离线验证
 
@@ -67,9 +67,9 @@ GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB �
 
 聊天和接口测试使用隔离目录、虚构项目和本机回环服务。测试覆盖输入防抖、快速退出恢复、存档冲突、临时聊天、删除、跨聊天隔离、历史记录筛选、改口纠正、上下文长度、资料授权和流式响应。测试程序不会读取实际的聊天目录或真实 API 密钥。
 
-验证长对话时，先核对原聊天和原始发言是否完整。在普通窗口点回答下方的蓝色「已提炼问题」「模型总结」或「核对原话」，在「本轮问题和上下文」中核对问题、条件、参考的前文和分析材料。结果不应混入其他聊天、项目或未授权的恢复记录。隐身模式不显示核对入口。重启后从原记录重新选取内容，不复用之前的分析缓存。
+验证长对话时，先核对原聊天和原始发言是否完整。在普通窗口点回答下方的蓝色状态，打开「本轮问题和上下文」。自动收听时用「核对原话」检查条件和相关前文。手动提问时还可以核对「已提炼问题」或「模型总结」的内容。结果不应混入其他聊天、项目或未授权的恢复记录。隐身模式不显示核对入口。重启后从原记录重新选取内容，不复用之前的分析缓存。
 
-用回环服务核对请求次数和正文。短问题且上下文足够时直接回答。启用「模型分析」后，长发言和较早的相关问答应合并为一次分析，分析与回答使用同一接口和模型。关闭开关时仍在本机筛选，跳过分析请求。接口兼容性重试另计。若接口因上下文过长拒绝回答请求，听答会缩短历史重试一次。
+用回环服务核对请求次数和正文。自动收听时，临时转写和准备工作留在本机，定稿后只发一次回答请求。若已提交的问题又合并了续说内容，会重新请求。手动提问时，短问题且上下文足够就直接回答。开启「模型分析」后，手动输入的长发言和较早的相关问答可合并为一次额外分析，分析与回答使用同一接口和模型。关闭开关后仍在本机筛选原话，跳过预读、提前起草和单独分析。接口兼容性重试另计。若接口因上下文过长拒绝回答请求，听答会缩短历史重试一次。
 
 无本地回答模型的测试以回环服务核对应用资料前的授权，以及合并整理概览和判断补查内容时的请求次数。测试还会检查模型切换、当前 Windows 账户加密读写、重启复用和删除配置。测试目录不支持创建符号链接时，日志会标明该项跳过。
 
@@ -79,25 +79,43 @@ GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB �
 - 检查重试是否只查询暂无出处或仅有内置参考的条目，并保留已获取的网页。
 - 检查问答是否只复用已有参考、网页数据是否混入项目实测结果，以及「仅依据资料回答」能否停止分析。
 
-### 单独验证问题提炼和模型总结
+### 单独验证实时收听和手动提问
 
-在上面生成的验证版上，下面的 PowerShell 代码依次运行两组测试。两组都用合成输入，为各自的 `--verify` 进程指定单独的设置目录。测试只读本地资源，不需要真实密钥或会议音频。
+下面的 PowerShell 代码依次运行八组测试。每组在独立的 `--verify` 进程中运行，使用隔离的设置目录和合成输入，不需要实际会议音频或 API 密钥。前五组验证自动收听，第六组检查窗口布局，最后两组验证手动提问。
 
+- `ECHODESK_LIVEAPI_ONLY=1` 使用本机回环服务模拟 API。核对临时转写没有发出，定稿后请求包含更正后的条件，且遵守资料授权和恢复记录权限。检查自动收听和手动提问的请求次数。
+- `ECHODESK_LIVEDRAFT_ONLY=1` 用本机 Qwen 起草回答，模拟继续说话、补充条件和最后一个词变化。测试先从 Redis 缓存改口为 MySQL 联合索引，再把另一题末尾的 Oracle 改为 MySQL。查看 `draft/verification.txt`，确认旧稿撤回，只有修正后的内容出现在回答、存档和导出中。定稿末尾有变化时按新问题重新回答。
+- `ECHODESK_LIVELATENCY_ONLY=1` 模拟转写逐步更新，用本机 Qwen 回答短问题、1,205 字长发言和临时改口的问题。查看 `latency/live-long.png` 和日志。`first model text` 记录程序收到第一段回答的用时，`visible from final` 记录从转写定稿到窗口显示回答的用时。`visible from voice end` 还包括模拟的停顿等待。这组测试不经过语音识别。
+- `ECHODESK_LIVEAUDIO_ONLY=1` 按实际语速将内置音频送入本机语音识别和回答流程，包含句中停顿 2.2 秒的样本。查看 `audio/verification.txt` 的 `PCM gap` 和 `visible`。`after voice` 从语音结束算起，`after final` 从转写定稿算起，都计到窗口显示回答。检查每次回放是否只生成一条问答。模型预热、处理器和问题内容都会影响结果。
+- `ECHODESK_LIVEPROJECT_ONLY=1` 用 33 份合成文件、单独一句口头背景和分段提问检查资料预读，核对选中的原文和最终回答。结果在 `project/project-live.png`。
+- `ECHODESK_LAYOUT_ONLY=1` 检查单排工具栏、窄窗口、隐身浮窗和恢复布局。使用模拟会议来源，需系统支持捕获保护。
 - `ECHODESK_SEMANTICLOCAL_ONLY=1` 使用本机 Qwen。测试把“如何保证重复通知不会导致订单重复扣款？”放在 1,205 字的门店收银介绍中间。检查 `local/verification.txt` 中提炼的问题和背景是否保留唯一交易流水号、只能用现有 MySQL、不能增加 Redis 等条件，再对照 `local/long-question.png` 核对回答。第二个样本隔了 85 道其他练习，再用较长的会议背景追问 YOLOv8。查看 `local/combined-vision.png`，应能答出瓶盖缺陷和最新的单帧耗时上限 40 毫秒。
 - `ECHODESK_SEMANTICAPI_ONLY=1` 使用本机回环服务模拟 API。检查短问题直答、关闭模型分析、合并处理长发言和早期记录、无效分析结果、换题、跨服务重试、认证与限流错误、停止与切换聊天，以及仅查原文时是否跳过模型请求。
 
 ```powershell
 $exe = (Resolve-Path -LiteralPath 'build/check/听答.exe').Path
-$report = Join-Path (Split-Path -Parent $exe) ('semantic-' + [Guid]::NewGuid().ToString('N'))
+$report = Join-Path (Split-Path -Parent $exe) ('questions-' + [Guid]::NewGuid().ToString('N'))
 $oldPrefs = $env:ECHODESK_PREFS_DIR
 $oldLocal = $env:ECHODESK_SEMANTICLOCAL_ONLY
 $oldApi = $env:ECHODESK_SEMANTICAPI_ONLY
+$oldLiveApi = $env:ECHODESK_LIVEAPI_ONLY
+$oldDraft = $env:ECHODESK_LIVEDRAFT_ONLY
+$oldLatency = $env:ECHODESK_LIVELATENCY_ONLY
+$oldAudio = $env:ECHODESK_LIVEAUDIO_ONLY
+$oldProject = $env:ECHODESK_LIVEPROJECT_ONLY
+$oldLayout = $env:ECHODESK_LAYOUT_ONLY
 try {
-    foreach ($mode in 'local','api') {
+    foreach ($mode in 'live-api','draft','latency','audio','project','layout','local','api') {
         $folder = Join-Path $report $mode
         $env:ECHODESK_PREFS_DIR = Join-Path $folder 'isolated-prefs'
         $env:ECHODESK_SEMANTICLOCAL_ONLY = if ($mode -eq 'local') { '1' } else { '0' }
         $env:ECHODESK_SEMANTICAPI_ONLY = if ($mode -eq 'api') { '1' } else { '0' }
+        $env:ECHODESK_LIVEAPI_ONLY = if ($mode -eq 'live-api') { '1' } else { '0' }
+        $env:ECHODESK_LIVEDRAFT_ONLY = if ($mode -eq 'draft') { '1' } else { '0' }
+        $env:ECHODESK_LIVELATENCY_ONLY = if ($mode -eq 'latency') { '1' } else { '0' }
+        $env:ECHODESK_LIVEPROJECT_ONLY = if ($mode -eq 'project') { '1' } else { '0' }
+        $env:ECHODESK_LAYOUT_ONLY = if ($mode -eq 'layout') { '1' } else { '0' }
+        $env:ECHODESK_LIVEAUDIO_ONLY = if ($mode -eq 'audio') { '1' } else { '0' }
         $job = Start-Process -FilePath $exe -ArgumentList '--verify', ('"' + $folder + '"') -WindowStyle Hidden -PassThru -Wait
         $log = Get-Content -LiteralPath (Join-Path $folder 'verification.txt') -Encoding UTF8 -ErrorAction Stop
         $log
@@ -108,6 +126,12 @@ try {
     $env:ECHODESK_PREFS_DIR = $oldPrefs
     $env:ECHODESK_SEMANTICLOCAL_ONLY = $oldLocal
     $env:ECHODESK_SEMANTICAPI_ONLY = $oldApi
+    $env:ECHODESK_LIVEAPI_ONLY = $oldLiveApi
+    $env:ECHODESK_LIVEDRAFT_ONLY = $oldDraft
+    $env:ECHODESK_LIVELATENCY_ONLY = $oldLatency
+    $env:ECHODESK_LIVEAUDIO_ONLY = $oldAudio
+    $env:ECHODESK_LIVEPROJECT_ONLY = $oldProject
+    $env:ECHODESK_LAYOUT_ONLY = $oldLayout
 }
 ```
 
@@ -200,6 +224,6 @@ cmake --build .\build\native --config Release --target EchoBrain --parallel 6
 
 ### 文件校验与版本
 
-- `Desk/LocalBrain.cs` 在加载前校验 `brain/Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。v1.7.0 使用的文件为 2,497,281,120 字节，SHA-256 为 `3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597`。其他量化版本仅改名无法通过校验。
+- `Desk/LocalBrain.cs` 在加载前校验 `brain/Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。v1.8.0 使用的文件为 2,497,281,120 字节，SHA-256 为 `3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597`。其他量化版本仅改名无法通过校验。
 - `Desk/Transcriber.cs` 固定语音模型、词表和原生语音库的校验值。组件来源和许可见运行目录的 `speech/NOTICE.txt`、`brain/SOURCES.txt` 和 `licenses/`。
 - `Desk/ModelCatalog.cs` 按发布版 `EchoBrain.dll` 的大小和 SHA-256 检查文件。自编译的 DLL 可能与原版不同，此时「校验文件」或完整验证会报差异。需要复现发布版时，请使用原版 DLL。

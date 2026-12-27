@@ -34,10 +34,10 @@ public partial class MainWindow
     private void UpdateSaveControls()
     {
         bool enabled=AutoFor(currentChat);
-        AutoSaveToggle.IsChecked=DrawerAutoSave.IsChecked=enabled;
-        AutoSaveToggle.IsEnabled=DrawerAutoSave.IsEnabled=!readingChatSettings && !chatBusy && !stealth && !finishing;
+        DrawerAutoSave.IsChecked=enabled;
+        DrawerAutoSave.IsEnabled=!readingChatSettings && !chatBusy && !stealth && !finishing;
         string action=currentChat.Conflict?"另存聊天副本":"立即保存到本机";
-        SaveChat.ToolTip=action+"　Ctrl+S";
+        SaveChat.ToolTip=SaveState(currentChat)+"  ·  "+(enabled?"自动保存已开":"仅手动保存")+"\n"+action+"　Ctrl+S";
         System.Windows.Automation.AutomationProperties.SetName(SaveChat,action);
         DrawerSave.Content=action;
         ArchiveHint.Text=(enabled?"重启后继续上次聊天。":"当前聊天仅手动保存，退出时放弃未保存的更改。")+
@@ -277,6 +277,7 @@ public partial class MainWindow
             while((chatBusy || readingChatSettings) && !closing)await Task.Delay(30);
             if(closing)return;
             audioVersion++;
+            CancelLive();
             session?.Stop(true);
             CancelPreparation();
             DropPending();

@@ -73,7 +73,7 @@ public partial class MainWindow
             StopWebWarmup();
             return;
         }
-        if(active!=null || preparation!=null || warming || session?.Demo==true || currentChat.Reading.Busy)return;
+        if(active!=null || live!=null || preparation!=null || warming || session?.Demo==true || currentChat.Reading.Busy)return;
         var first=currentChat.Reading.Items.FirstOrDefault(x=>x.Pending || x.Page!=null)?.Page;
         if(first==null)return;
         var key=(first,stealth,options.Detailed);
@@ -104,7 +104,9 @@ public partial class MainWindow
     private void UpdatePrivacyNote()
     {
         var state=currentChat.Reading;
-        Privacy.Text=options.UsesApi ?
+        Privacy.Text=options.UsesApi?"API · "+new Uri(options.Endpoint).Host:
+            state.Busy?"正在联网分析":options.Remote?"本聊天仅本机处理":"本机处理  ·  不保存录音";
+        Privacy.ToolTip=options.UsesApi ?
             (state.Enabled?"问题、问答节选和要点、相关资料及技术参考发至 ":"本机转写  ·  问题、相关转写、问答节选和要点发至 ")+new Uri(options.Endpoint).Host :
             options.Project?.Strict==true?"本机摘取原文  ·  提问不发送到外部接口  ·  不保存录音":
             state.Busy?"本机问答  ·  正在联网分析项目资料  ·  不保存录音":

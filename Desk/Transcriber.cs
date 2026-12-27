@@ -119,7 +119,7 @@ internal sealed partial class Transcriber : IDisposable
         }
     }
 
-    private void ConsumeFrame()
+    private void ConsumeFrame(bool flushing = false)
     {
         _filled = 0;
         // A quiet remote speaker can fall below Silero's detection threshold.
@@ -151,7 +151,7 @@ internal sealed partial class Transcriber : IDisposable
         EmitCompleted();
         if (!_vad.IsSpeechDetected())
         {
-            CheckPause();
+            CheckPause(flushing);
             if (_length > PreRoll)
             {
                 Array.Copy(_preview, _length - PreRoll, _preview, 0, PreRoll);
@@ -161,8 +161,11 @@ internal sealed partial class Transcriber : IDisposable
         }
 
         _segmentOnset ??= VoiceStart(_preview.AsSpan(0, _length), _position - _length);
+        // Leaving the wait because the detector found speech is different
+        // from clearing it during Final, Flush or Dispose.
+        if (_waiting && !_stablePending && !flushing) SpeechResumed?.Invoke();
         SetWaiting(false);
-        if (Partial == null || _length < _nextPreview) return;
+        if (flushing || Partial == null || _length < _nextPreview) return;
         // Decoding a long sentence repeatedly must not hold the audio queue up.
         // Increase the interval on slower machines and as the sentence grows.
         long start = Stopwatch.GetTimestamp();
@@ -174,9 +177,10 @@ internal sealed partial class Transcriber : IDisposable
 
     private void PublishPreview(string text)
     {
-        if (text == _lastPreview) return;
+        var gap = text.Length == 0 ? null : GapFromPrevious(_segments > 0 ? _phraseOnset : _segmentOnset);
+        if (text == _lastPreview && gap == DraftGapMs) return;
         _lastPreview = text;
-        DraftGapMs = text.Length == 0 ? null : GapFromPrevious(_segments > 0 ? _phraseOnset : _segmentOnset);
+        DraftGapMs = gap;
         Partial?.Invoke(text);
     }
 
@@ -223,11 +227,23 @@ internal sealed partial class Transcriber : IDisposable
         if (_filled > 0)
         {
             Array.Clear(_frame, _filled, Window - _filled);
-            ConsumeFrame();
+            ConsumeFrame(flushing: true);
         }
         _vad.Flush();
         EmitCompleted(force: true);
         CommitPhrase();
+        Reset();
+    }
+
+    // Called only on the decoder thread. A lost block or a change in what
+    // may be submitted is not a request to decode the unfinished sentence.
+    internal void DiscardPendingSpeech()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        DiscardPhrase();
+        _filled = 0;
+        Array.Clear(_frame);
+        ContinuesCut = false;
         Reset();
     }
 
@@ -246,7 +262,7 @@ internal sealed partial class Transcriber : IDisposable
         // Automatic safety cuts rebase the VAD clock. A manual boundary instead
         // ends the chain, even when it is sent during an already silent interval.
         _previousVoiceEnd = preserveBoundary ? _previousVoiceEnd - _position : null;
-        PreviousGapMs = DraftGapMs = null;
+        PreviousGapMs = DraftGapMs = FinalSilenceMs = null;
         _position = _lastSignal = 0;
         _recentPeak = 0;
         ClearPreview();

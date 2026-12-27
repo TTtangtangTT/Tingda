@@ -132,10 +132,10 @@ public partial class MainWindow
             Verify(storage.Load(converted.Id,ct).Draft==temp.Input.Text &&
                 storage.Load(manual.Id,ct).Draft=="手动保存仍可用","enabling commits only the active temporary chat");
             temp.SwitchChat(manual);
-            Verify(temp.AutoSaveToggle.IsChecked==false,"previous temporary chat remains temporary");
+            Verify(temp.DrawerAutoSave.IsChecked==false,"previous temporary chat remains temporary");
             temp.SwitchChat(converted);
             await temp.writes;
-            Verify(temp.AutoSaveToggle.IsChecked==true && storage.Load(manual.Id,ct).Draft=="手动保存仍可用",
+            Verify(temp.DrawerAutoSave.IsChecked==true && storage.Load(manual.Id,ct).Draft=="手动保存仍可用",
                 "switching cannot persist earlier private edits");
             temp.Input.Text="正常退出前的草稿";
             temp.Close();

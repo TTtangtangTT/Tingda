@@ -38,6 +38,13 @@ internal static class PersonalReply
 
 public partial class MainWindow
 {
+    private void UpdateHistoryCount()
+    {
+        HistoryLabel.Text=history.Count==0?"":history.Count.ToString();
+        History.ToolTip=history.Count==0?"历史问题":$"历史问题 · {history.Count}";
+        FitAnswerHeader();
+    }
+
     private void DropPending()
     {
         while (pending.TryDequeue(out var t))
@@ -55,6 +62,7 @@ public partial class MainWindow
         lastSpoken=null;
         if (!automatic)
         {
+            CancelLive();
             DropPending();
             generation?.Cancel();
         }
@@ -67,12 +75,12 @@ public partial class MainWindow
                 : "正在转写。要自动回答，请先获取本地模型，或在「模型设置」中接入 API。");
             return null;
         }
-        var turn = new Turn(question, source, context, cfg, demo);
+        var turn = new Turn(question, source, context, cfg, demo) {Live=automatic && session!=null};
         history.Add(turn);
         TouchChat();
         Export.IsEnabled = History.IsEnabled = true;
         Clear.IsEnabled = session == null;
-        HistoryLabel.Text = $"历史问题 {history.Count}";
+        UpdateHistoryCount();
         if (active != null && automatic)
         {
             if (pending.Count >= 5)
@@ -96,6 +104,24 @@ public partial class MainWindow
         if (automatic && current!=turn && current!=null && Output.Text.Length>0) arriving=turn;
         else ShowTurn(turn);
         _=Generate(turn,retry);
+    }
+
+    private Prompt BuildTurnPrompt(Turn turn,Options config,QuestionFocus focus,ConversationMemory? memory,Prompt prompt)
+    {
+        if(!turn.Demo && config.Project?.Strict!=true && turn.Scope==options.Scope && currentChat.Reading.Enabled)
+        {
+            var pages=currentChat.Reading.ForQuestion(focus.Question,focus.Context,memory?.Lookup,prompt);
+            if(pages.Length>0)
+                prompt=ChatResearch.Ground(prompt,pages,focus.Question,config,focus.Long?focus.Context:"");
+        }
+        if(focus.Long && !prompt.NoEvidence && prompt.Direct.Length==0)
+            prompt=prompt with {System=prompt.System+"只回答提炼出的实际问题，各子问都要覆盖。优先利用已给出的具体字段、标识和工具，不要换成假设的值。遵守发言里的限制、否定和最终更正。不要复述铺垫，不把假设说成项目成果。"};
+        if(focus.Long && config.Scene==Scene.Technical && !prompt.NoEvidence && prompt.Direct.Length==0 &&
+            Regex.IsMatch(focus.Question+" "+focus.Context,@"并发|竞态|重复|重试|幂等|一致性|concurren|duplicate|idempoten",RegexOptions.IgnoreCase))
+            prompt=prompt with {System=prompt.System+"涉及写入去重时，先说如何用唯一约束或带条件的原子写入阻止并发重复，再说冲突处理和事务边界。仅靠事务内先查询再写入并不安全。"};
+        if (turn.Revised && !prompt.NoEvidence && prompt.Direct.Length==0)
+            prompt=prompt with { System=prompt.System+"本次问题包含同一人的续说，请结合后面的补充条件整体回答一次。如有改口，以最后明确更正的内容为准。" };
+        return prompt;
     }
 
     private async Task Generate(Turn turn, Turn? retry=null)
@@ -129,7 +155,9 @@ public partial class MainWindow
             }
             var candidates=ConversationMemory.Snapshot(history,turn,retry,
                 SharesRestored && turn.Scope==options.Scope ? currentChat.Reopened:null);
-            var plan=await Task.Run(()=>PlanTurn(turn,config,candidates,cancel.Token),cancel.Token);
+            using var read=TakeLive(turn,config,candidates);
+            using var interrupt=cancel.Token.Register(()=>read?.Cancel());
+            var plan=read?.Plan??await Task.Run(()=>PlanTurn(turn,config,candidates,cancel.Token),cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
             var review=await AnalyzeTurn(turn,config,plan,cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
@@ -154,19 +182,7 @@ public partial class MainWindow
                 var prompt=focus==plan.Focus?plan.Base:await Task.Run(()=>
                     Questions.Build(config,focus.Question,focus.Context,memory?.Lookup),cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
-                if(!turn.Demo && config.Project?.Strict!=true && turn.Scope==options.Scope && currentChat.Reading.Enabled)
-                {
-                    var pages=currentChat.Reading.ForQuestion(focus.Question,focus.Context,memory?.Lookup,prompt);
-                    if(pages.Length>0)
-                        prompt=ChatResearch.Ground(prompt,pages,focus.Question,config,focus.Long?focus.Context:"");
-                }
-                if(focus.Long && !prompt.NoEvidence && prompt.Direct.Length==0)
-                    prompt=prompt with {System=prompt.System+"只回答提炼出的实际问题，各子问都要覆盖。优先利用已给出的具体字段、标识和工具，不要换成假设的值。遵守发言里的限制、否定和最终更正。不要复述铺垫，不把假设说成项目成果。"};
-                if(focus.Long && config.Scene==Scene.Technical && !prompt.NoEvidence && prompt.Direct.Length==0 &&
-                    Regex.IsMatch(focus.Question+" "+focus.Context,@"并发|竞态|重复|重试|幂等|一致性|concurren|duplicate|idempoten",RegexOptions.IgnoreCase))
-                    prompt=prompt with {System=prompt.System+"说明并发下如何保证正确性，例如原子条件更新或唯一约束。不要用先查再写代替原子操作。需要时说明事务边界。"};
-                if (turn.Revised && !prompt.NoEvidence && prompt.Direct.Length==0)
-                    prompt=prompt with { System=prompt.System+"本次问题包含同一人的续说，请结合后面的补充条件整体回答一次。如有改口，以最后明确更正的内容为准。" };
+                prompt=BuildTurnPrompt(turn,config,focus,memory,prompt);
                 if (prompt.NoEvidence)
                 {
                     Delta("当前项目资料中没有找到与问题匹配的原文。可以补充文件，或在问题中写明项目、文件名或具体指标。");
@@ -199,7 +215,28 @@ public partial class MainWindow
                 }
                 else
                 {
-                    Task Answer(Prompt request)=>brain.AnswerAsync(request.System,request.User,Delta,cancel.Token,config.Detailed?250:130);
+                    async Task Answer(Prompt request)
+                    {
+                        // Rebuild with the latest approved evidence and history first.
+                        // A changed page or prompt invalidates even an exact transcript.
+                        if(read?.Prediction is {} prediction && read.Request==request &&
+                            !(prediction.IsCompletedSuccessfully && !prediction.Result))
+                        {
+#if VERIFICATION
+                            turn.UsedDraft=true;
+#endif
+                            read.Attach(Delta);
+                            turn.RefreshAnswer();
+                            if(arriving==turn && turn.Readable)ShowTurn(turn);
+                            else if(current==turn)UpdateAnswer();
+                            if(await prediction)return;
+                            cancel.Token.ThrowIfCancellationRequested();
+                            if(turn.Buffer.Length>0)
+                                throw new InvalidOperationException("本地模型中断了回答，请重新生成。");
+                        }
+                        read?.Cancel();
+                        await brain.AnswerAsync(request.System,request.User,Delta,cancel.Token,config.Detailed?250:130);
+                    }
                     try { await Answer(normal.Request); }
                     catch(LocalBrain.PromptTooLong) when(normal.Used>0 && turn.Buffer.Length==0)
                     {
@@ -246,7 +283,11 @@ public partial class MainWindow
                 {
                     BeginAnswer(next,true);
                 }
-                else if(!closing) ResumeLocalAnalysis();
+                else if(!closing)
+                {
+                    ResumeLocalAnalysis();
+                    ResumeLive();
+                }
                 if(!closing) TouchChat();
             }
         }
@@ -258,11 +299,10 @@ public partial class MainWindow
         current = t;
         StarterScroll.Visibility = Visibility.Collapsed;
         QuestionFrame.Visibility = AnswerTools.Visibility = Output.Visibility = Visibility.Visible;
-        Origin.Text = $"{t.Source}   ·   {t.Time:HH:mm:ss}   ·   {Questions.Scenes[(int)t.Topic]}" + (t.Revised ? "   ·   已合并补充" : "");
         QuestionText.Text = t.DisplayQuestion;
         QuestionText.ToolTip = stealth ? null : Questions.Limit(t.Question,160);
         QuestionText.ScrollToHome();
-        CopyLabel.Text = "复制";
+        CopyLabel.Text = "\uE8C8";
         if (t.BeforeRevision==null) Output.ScrollToHome();
         UpdateAnswer();
     }
@@ -301,7 +341,7 @@ public partial class MainWindow
         else if (t.Revised && t.State=="已完成" && !t.MissingFigure) Status.Text="已更新回答";
         bool inspect=!next && !retaining && !stealth && !generating && !waiting &&
             (t.LongInput || t.AnalysisSource.Length>0 || t.UsedContext.Length>0 || t.InitialContext.Length>0);
-        Status.Visibility=ShowWhen(!inspect);
+        Status.Visibility=ShowWhen(!inspect && (t.State!="已完成" || t.MissingFigure || next || retaining || t.Revised));
         ViewContext.Visibility=ShowWhen(inspect);
         if(inspect)
         {
@@ -317,6 +357,7 @@ public partial class MainWindow
         if ((next || retaining) && t.Error.Length==0) LabelInk(Status,"Sea");
         Status.ToolTip = next ? "已收到新问题，回答就绪后自动显示。" : retaining ? "当前显示的是补充前的回答。" :
             t.State == "已完成" ? $"首字用时 {t.First.TotalSeconds:0.00} 秒" : Status.Text;
+        if(t.LiveHit && !stealth && !next && !retaining)Status.ToolTip+="\n收听期间已在本机预读，首字用时从转写定稿开始计算。";
         if(inspect)Status.ToolTip+=t.InitialContext.Length>0?"\n历史过长，已重试。点击查看两次发送的片段。":"\n点击核对原话、分析结果和参考的问答。";
         Copy.IsEnabled = !retaining && t.Answer.Length > 0;
         Retry.Visibility = ShowWhen(!generating && !waiting && !next);
@@ -333,6 +374,7 @@ public partial class MainWindow
             detail="重试后用于回答的历史\n"+(detail.Length>0?detail:"未附带历史。")+
                 "\n\n首次发送的历史（接口提示过长）\n"+turn.InitialContext.TrimEnd();
         var sections=new List<string>();
+        if(turn.Live && turn.LongInput)sections.Add(turn.LiveHit?"已在收听时预读，模型结合以下语境直接回答。":"模型结合以下语境直接回答。");
         if(turn.LongInput)
         {
             sections.Add((turn.Analyzed?"模型提炼的问题":"从原话中筛选的问题")+"\n"+turn.DisplayQuestion);
@@ -388,6 +430,7 @@ public partial class MainWindow
     }
     private void StopAnswer(object sender, RoutedEventArgs e)
     {
+        CancelLive();
         if (lastSpoken?.Reply==(arriving ?? current)) lastSpoken=null;
         if (active == current || arriving!=null) generation?.Cancel();
         else if (current != null)
@@ -441,10 +484,10 @@ public partial class MainWindow
     private async void CopyClick(object sender, RoutedEventArgs e)
     {
         if (current == null || !ClipboardText(current.Answer)) return;
-        CopyLabel.Text = "已复制";
+        CopyLabel.Text = "\uE73E";
         var v = ++scrollVersion;
         await Task.Delay(1700);
-        if (!closing && v == scrollVersion) CopyLabel.Text = "复制";
+        if (!closing && v == scrollVersion) CopyLabel.Text = "\uE8C8";
     }
     internal string MakeExport()
     {
@@ -470,6 +513,7 @@ public partial class MainWindow
     }
     internal void ResetSession(bool switching=false)
     {
+        CancelLive();
         lastSpoken=null;
         arriving=null;
         previewingContinuation=waitingForSpeech=false;
@@ -505,7 +549,7 @@ public partial class MainWindow
             box.IsUndoEnabled=enabled;
         }
         Export.IsEnabled = Clear.IsEnabled = History.IsEnabled = false;
-        HistoryLabel.Text = "历史问题";
+        UpdateHistoryCount();
         Intro.Visibility = StarterScroll.Visibility = Visibility.Visible;
         QuestionFrame.Visibility = AnswerTools.Visibility = Working.Visibility = Output.Visibility = Visibility.Collapsed;
         UpdateOptions(); AudioControls(); Notify();

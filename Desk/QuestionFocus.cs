@@ -21,6 +21,9 @@ internal sealed record QuestionFocus(string Question,string Context,bool Long)
         @"更正|改口|说错|纠正|我说的是|我的意思是|准确[地的]说|改成|改为|换成|应当是|而是|以.{1,12}为准|\b(?:correction|actually|i meant|instead of|changed to)\b");
     private static readonly Regex Constraint=Rule(
         @"必须|只(?:能|有|用|允许|限)|至少|至多|最多|最低|最少|高于|低于|不(?:超过|许|得|能|可|允许|考虑|依赖|改变|增加|少于)|上限|下限|要求|条件|限制|预算|目标|前提|假设|如果|补充|同时|[≤≥<>]|\b(?:must|cannot|without|budget|limit|at most|at least|only|no more than|required|assume|given)\b");
+    // A numbered list can fill the whole context with spurious measurements.
+    // Remove its ordinal for scoring only. Keep actual quantities and source text.
+    private static readonly Regex Ordinal=Rule(@"第\s*[\d〇零一二两三四五六七八九十百千]+\s*[个次组轮条批段页]");
     private static readonly Regex Detail=Rule(
         @"(?:[0-9]+[.,:/\-])*[0-9]+\s*(?:[万亿秒天时分毫帧倍个元人台条次字年周月%％]|ms|gb|mb|tb|fps|qps|kHz|s\b)|[一二两三四五六七八九十]+(?:毫秒|秒|天|分钟|台|个|万元|帧|倍)|\b(?:SLA|QPS|P\d\d)\b");
     private static readonly Regex ObjectName=Rule(
@@ -124,7 +127,7 @@ internal sealed record QuestionFocus(string Question,string Context,bool Long)
                     int ask=(NewAsk.IsMatch(line)?75:0)+(Request.IsMatch(line)?64:0)+(Query.IsMatch(line)?48:0)+
                         (line.EndsWith('？') || line.EndsWith('?')?42:0);
                     if(ask>0 && (line.Length<2 || Aside.IsMatch(line) || Quoted.IsMatch(line)))ask=0;
-                    int value=(revised?160:0)+(Constraint.IsMatch(line)?60:0)+(Detail.IsMatch(line)?48:0)+
+                    int value=(revised?160:0)+(Constraint.IsMatch(line)?60:0)+(Detail.IsMatch(line.Contains('第')?Ordinal.Replace(line," "):line)?48:0)+
                         (ObjectName.IsMatch(line)?25:0)+(ask>0?18:0);
                     pieces.Add(new(pieces.Count,line,live?ask:0,value,revised));
                 }

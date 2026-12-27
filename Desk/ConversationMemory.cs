@@ -11,7 +11,7 @@ public partial class MainWindow
         internal Prior? Lookup=>UseForLookup?Subject:null;
 
         internal static Prior[] Snapshot(List<Turn> history,Turn current,Turn? retry=null,
-            IReadOnlySet<Turn>? approvedHistory=null)
+            IReadOnlySet<Turn>? approvedHistory=null,int? previewBefore=null)
         {
             // Check the original lead-in before focusing a long question.
             // An explicit reset may be outside the selected question span.
@@ -22,7 +22,7 @@ public partial class MainWindow
             // Regenerating a historical question must not pull in what was said
             // after it, including a previous attempt at the same answer.
             if(retry!=null && !SameContext(retry))return [];
-            var before=history.LastIndexOf(retry??current);
+            var before=previewBefore??history.LastIndexOf(retry??current);
             var candidates=new List<Prior>();
             for(int i=before-1;i>=0;i--)
             {

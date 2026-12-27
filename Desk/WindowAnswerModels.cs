@@ -58,15 +58,14 @@ public partial class MainWindow
             { Remote:true } => "API 模型",
             _ => "本地模型"
         };
-        return $"{turn.Source}  ·  {turn.Time:HH:mm:ss}  ·  {Questions.Scenes[(int)turn.Topic]}  ·  {source}" +
-            (turn.Revised?"  ·  已合并补充":"");
+        return source+(turn.Revised?"  ·  已合并补充":"");
     }
 
     private void FitAnswerHeader()
     {
         double width=AnswerHeader.ActualWidth;
-        ReferenceLabel.Visibility=ShowWhen(!compact && width>=555);
-        HistoryLabel.Visibility=ShowWhen(compact || width>=500);
+        ReferenceLabel.Visibility=ShowWhen(!stealth && width>=495);
+        HistoryLabel.Visibility=ShowWhen(history.Count>0 && width>=360);
     }
 
     private void CloseAnswerModelMenu()
@@ -174,7 +173,7 @@ public partial class MainWindow
         {
             string message=$"允许 {new Uri(service.Endpoint).Authority} 使用当前聊天的相关资料吗？\n\n"+
                 "从下一问开始，会发送问题、"+(material!=null?"相关原文片段、":"")+"必要的转写、本聊天的相关问答节选和要点。服务商可能收费或留存文字。"+
-                (options.ModelAnalysis?"提炼长问题或总结对话时会另发相关片段，可能增加费用。":"")+
+                (options.ModelAnalysis?"实时收听仅发送定稿。手动提问可另发相关片段分析，可能增加费用。":"")+
                 (currentChat.Reading.Enabled?"相关网页摘录或内置说明也会随问题一起发送。":"")+
                 "\n\n本次切换不会重发已有问题，也不会重新整理项目概览。";
             if(!authorize(message)) return false;
@@ -185,7 +184,7 @@ public partial class MainWindow
             !ReferenceEquals(material,options.Project?.Topics) || service!=ActiveAnswerService) return false;
         ApplySettings(service.Activate(options) with {AllowProjectApi=material!=null},skipAuto:true);
         if(options.UsesApi && options.ModelAnalysis && material==null && !currentChat.Reading.Enabled && !CanUseRestored)
-            Notify("已切换到 API。长问题和较早对话可能多一次分析请求，可在「模型设置」关闭。");
+            Notify("已切换到 API。收听时定稿后发送，手动提问可能多一次付费请求。");
         return options.UsesApi;
     }
 }

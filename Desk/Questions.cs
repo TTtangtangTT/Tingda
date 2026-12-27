@@ -140,7 +140,7 @@ internal static partial class Questions
     public static bool IsIntroduction(string question) => Regex.IsMatch(Normalize(question),
         "自我介绍|介绍(一下|下|介绍)?(你|您)?(的)?自己|介绍一下你个人|介绍下你个人|介绍一下你的个人情况|introduceyourself|tellmeaboutyourself");
 
-    public static Prompt Build(Options o, string question, string context, Prior? prior)
+    public static Prompt Build(Options o, string question, string context, Prior? prior,string? fullContext=null)
     {
         var scene = o.Scene switch
         {
@@ -163,7 +163,8 @@ internal static partial class Questions
             // Scope a dependent question to its original subject even if a
             // generic query like "它的时延是多少" matches several files.
             // Neither retrieval nor the original-only answer uses old replies.
-            var lookup=follow ? context + " " + Questions.Limit(prior!.Question,155) : context;
+            var lookup=fullContext??context;
+            if(follow)lookup+=" "+Questions.Limit(prior!.Question,155);
             var search=prior is {LookupOnly:true} && follow && !Elliptic(question)
                 ? question+" "+Questions.Limit(prior.Question,155):question;
             var hits=project.Select(search,lookup,o.Remote);

@@ -49,17 +49,19 @@ public partial class MainWindow
         UpdateSaveControls();
         RefreshRestoredAccess();
         ChatCaption.Text=currentChat.Name!=""?currentChat.Name:
-            string.IsNullOrWhiteSpace(Input?.Text)?"未命名聊天":"未发送的草稿";
+            string.IsNullOrWhiteSpace(Input?.Text)?"聊天":"草稿";
         SaveStatus.Text=SaveState(currentChat);
         LabelInk(SaveStatus,currentChat.SaveError==""?"Muted":"AlertInk");
-        ChatCaption.ToolTip=stealth?null:ChatCaption.Text;
+        bool attention=currentChat.SaveError!="" || currentChat.Conflict || !AutoFor(currentChat);
+        SaveStatus.Visibility=ShowWhen(attention);
+        SaveIcon.Text=currentChat.Saved && !currentChat.Dirty && !attention?"\uE73E":"\uE74E";
+        OpenChats.ToolTip=stealth?null:ChatCaption.Text+"\n聊天列表和自动保存设置";
         bool canSwitch=session==null && !chatBusy && !readingChatSettings && !stealth;
         NewChat.IsEnabled=DrawerNew.IsEnabled=canSwitch;
-        NewChat.ToolTip=session!=null?"停止收听后可切换聊天":"从空白聊天开始  Ctrl+N";
+        NewChat.ToolTip=session!=null?"停止收听后可切换聊天":"新聊天  Ctrl+N";
         SaveChat.IsEnabled=DrawerSave.IsEnabled=OpenChats.IsEnabled=RenameChat.IsEnabled=!chatBusy && !readingChatSettings && !stealth;
-        ProjectStatus.Visibility=ShowWhen(!compact && options.Project!=null);
-        ProjectLabel.Text="";
-        ProjectStatus.ToolTip=null;
+        NotesText.Text="资料";
+        NotesButton.ToolTip="项目资料　Ctrl+B\n导入文件、添加说明或查看资料分析";
         if(options.Project is {} library)
         {
             string phase=currentChat.Preparation.Length!=0?currentChat.Preparation :
@@ -68,8 +70,8 @@ public partial class MainWindow
             var reading=currentChat.Reading;
             string web=!reading.Enabled?"":reading.Busy || reading.Interrupted?reading.Status:
                 reading.Ready>0?$"补充 {reading.Ready} 条":reading.Missing>0?"未查到出处":"分析完成";
-            ProjectLabel.Text=phase+(web==""?"":"  ·  "+web)+"  ·  "+(options.UsesApi?"API 模型":"本机回答");
-            ProjectStatus.ToolTip=(library.Topics.Words.Length==0?"":string.Join("、",library.Topics.Words)+"\n")+
+            NotesText.Text=reading.Busy || preparation!=null?"分析中…":library.Files.Length>0?$"资料 {library.Files.Length}":"资料";
+            NotesButton.ToolTip="项目资料　Ctrl+B\n"+phase+(web==""?"":"  ·  "+web)+"\n"+(library.Topics.Words.Length==0?"":string.Join("、",library.Topics.Words)+"\n")+
                 (options.UsesApi?"当前聊天已允许将选取的原文发至 "+new Uri(options.Endpoint).Host:"当前聊天在本机查找原文、生成回答。")+
                 (reading.Enabled?"\n"+reading.Status+"。提问只使用已查到的资料，不再发起网页检索。":"")+
                 "\n查看原文与项目概览";
@@ -140,7 +142,7 @@ public partial class MainWindow
             AudioControls();
             foreach(var u in speech.TakeLast(350)) DrawTranscript(u,false);
             History.IsEnabled=history.Count!=0;
-            HistoryLabel.Text=history.Count==0?"历史问题":$"历史问题 {history.Count}";
+            UpdateHistoryCount();
             Export.IsEnabled=Clear.IsEnabled=history.Count+speech.Count>0;
             if((next.Selected??history.LastOrDefault()) is {} selection) ShowTurn(selection);
             if(options.Project!=null) PrepareChat();
@@ -228,6 +230,7 @@ public partial class MainWindow
     }
     private void ChangeRestoredAccess(object sender,RoutedEventArgs e)
     {
+        CancelLive();
         if(CanUseRestored && !chatBusy && !stealth && ChatOverlay.Visibility==Visibility.Visible)
         {
             bool enabled=AllowRestored.IsChecked==true;
@@ -347,7 +350,7 @@ public partial class MainWindow
             if(!closing && session==null && ChatOverlay.Visibility==Visibility.Visible)
             {
                 SwitchChat(restored);
-                Notify("已在本机恢复聊天。需要使用 API 时，请在「回答建议」旁切换模型并确认资料权限。");
+                Notify("已在本机恢复。可在「回答」旁切换 API 并授权资料。");
             }
         });
     }

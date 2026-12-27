@@ -10,7 +10,7 @@ public partial class MainWindow
     private sealed record SpokenLine(Utterance Line, Turn? Reply, int Version, string LatestPart,
         int BackgroundStart, int ExtraGap=0, int Revisions=0);
     private SpokenLine? lastSpoken;
-    private bool previewingContinuation;
+    private bool previewingContinuation,committingSpeech;
 
     private bool InSameExchange(int? gapMs, bool demo)
     {
@@ -35,7 +35,39 @@ public partial class MainWindow
         return QuestionContinuation.TryJoin(last.Line.Text,text,last.ExtraGap+gapMs.GetValueOrDefault(),sameSentence);
     }
 
+    // The preview and committed answer must agree about pauses, continuations,
+    // previous context and repeated questions. Only AcceptFinal mutates the chat.
+    private (Utterance Line, SpokenLine? Previous, int First, bool Answer) SpokenCandidate(
+        string text,int? gapMs,bool demo,bool continuesCut)
+    {
+        var joined=ProspectiveQuestion(text,gapMs,demo,continuesCut);
+        if(joined!=null && lastSpoken is {} earlier)
+        {
+            var revised=Questions.Segment(joined,earlier.Line.When,speech,demo,options.Scope,
+                earlier.BackgroundStart,speech.Count-1,earlier.Line.IsQuestion || Questions.IsQuestion(text));
+            return (revised,earlier,earlier.BackgroundStart,earlier.Reply!=null || demo ||
+                Questions.ShouldAsk(revised,Policy,speech.Take(speech.Count-1)));
+        }
+        // The whole background belongs to a single capture, permission
+        // scope, topic and question. Manual flush or restart has no gap.
+        bool same=InSameExchange(gapMs,demo);
+        int first=same && lastSpoken is {Line.IsQuestion:false} last &&
+            !PhraseTiming.StartsNewTopic(text)?last.BackgroundStart:speech.Count;
+        var u=Questions.Segment(text,DateTimeOffset.Now,speech,demo,options.Scope,first);
+        bool answer=demo || Questions.ShouldAsk(u,Policy,same?speech:[]);
+        return (u,null,first,answer);
+    }
+
     internal void AcceptText(string text, bool demo=false, int? gapMs=null, bool continuesCut=false)
+    {
+        // Generate claims a matching draft synchronously before its first await.
+        // A filler, duplicate, cancelled or queued turn never leaves one behind.
+        committingSpeech=true;
+        try { AcceptFinal(text,demo,gapMs,continuesCut); }
+        finally { committingSpeech=false; CancelLive(); }
+    }
+
+    private void AcceptFinal(string text,bool demo,int? gapMs,bool continuesCut)
     {
         waitingForSpeech=previewingContinuation=false;
         DraftBox.Visibility=Visibility.Collapsed;
@@ -53,18 +85,15 @@ public partial class MainWindow
             return;
         }
         Intro.Visibility=Visibility.Collapsed;
-        var joined=ProspectiveQuestion(text,gapMs,demo,continuesCut);
-        if (joined!=null && lastSpoken is { } earlier)
+        var (u,earlier,first,answer)=SpokenCandidate(text,gapMs,demo,continuesCut);
+        if (earlier!=null)
         {
-            // A previously declarative fragment can become a question when
-            // the next clause arrives. Include the entire setup before it.
-            var revised=Questions.Segment(joined,earlier.Line.When,speech,demo,options.Scope,
-                earlier.BackgroundStart,speech.Count-1,earlier.Line.IsQuestion || Questions.IsQuestion(text));
+            var revised=u;
             AddTranscript(revised,true);
             Turn? reply=earlier.Reply;
             if (reply!=null)
                 reply=ReviseAnswer(reply,revised);
-            else if (demo || Questions.ShouldAsk(revised,Policy,speech.Take(speech.Count-1)))
+            else if (answer)
                 reply=Ask(revised.Text,demo?"音频试用":"会议提问",revised.Context,true,demo);
             // Bound repeated regenerations, not setup statements that have
             // never been submitted to a model.
@@ -72,13 +101,6 @@ public partial class MainWindow
                 Revisions:earlier.Reply==null?0:earlier.Revisions+1);
             return;
         }
-        // The whole background belongs to a single capture, permission
-        // scope, topic and question. Manual flush or restart has no gap.
-        bool same=InSameExchange(gapMs,demo);
-        int first=same && lastSpoken is {Line.IsQuestion:false} last &&
-            !PhraseTiming.StartsNewTopic(text)?last.BackgroundStart:speech.Count;
-        var u=Questions.Segment(text,DateTimeOffset.Now,speech,demo,options.Scope,first);
-        bool answer=demo || Questions.ShouldAsk(u,Policy,same?speech:[]);
         AddTranscript(u,false);
         var turn=answer ? Ask(u.Text,demo?"音频试用":"会议提问",u.Context,true,demo) : null;
         lastSpoken=QuestionContinuation.IsFiller(text)?null:new(u,turn,audioVersion,text,first);
@@ -89,7 +111,7 @@ public partial class MainWindow
         var cfg=AnswerOptions(previous.Demo);
         PrioritizeQuestion();
         var replacement=new Turn(revised.Text,previous.Source,revised.Context,cfg,previous.Demo) {
-            Revised=true, Time=previous.Time
+            Revised=true, Live=session!=null, Time=previous.Time
         };
         // Replace exactly one slot. Each generation owns a distinct buffer and
         // cancellation token; late callbacks cannot write into the successor.

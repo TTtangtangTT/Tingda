@@ -100,7 +100,7 @@ public partial class MainWindow
                 if(!Current()) return;
                 chat.Preparation="概览未完成";
                 var detail=e is InvalidOperationException or InvalidDataException or FileNotFoundException ?
-                    e.Message : "可在背景资料中重试。";
+                    e.Message : "可在「资料」中重试。";
                 Notify("项目概览未完成，仍可检索原文。"+detail);
             }
             finally
@@ -109,6 +109,7 @@ public partial class MainWindow
                 {
                     preparation=null;
                     analyzingLocally=false;
+                    ResumeLive();
                     UpdateChatBar();
                     WarmWebIfIdle();
                 }
@@ -122,6 +123,7 @@ public partial class MainWindow
     }
     private void ApplySettings(Options cfg,bool skipAuto=false,ChatResearch? research=null)
     {
+        CancelLive();
         cfg=RememberAnswerService(cfg);
         if(cfg.Project==null || cfg.Project.Strict || !cfg.Remote) cfg=cfg with { AllowProjectApi=false };
         bool providerChanged=options.Remote!=cfg.Remote || options.Remote &&
@@ -142,6 +144,7 @@ public partial class MainWindow
         bool researchChanged=research!=null && !ReferenceEquals(research,currentChat.Reading);
         if(providerChanged || outboundChanged || replaced || researchChanged)
         {
+            if(session is {Demo:false} && !stopping)DiscardSpeechBoundary();
             StopWebWarmup();
             CancelPreparation();
             DropPending();
