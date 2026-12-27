@@ -88,10 +88,94 @@ public partial class MainWindow
         ResetSession();
     }
 
+    // Feed final ASR text through the actual dispatch path. Strict mode makes
+    // every answer a local source lookup, without inference or a network call.
+    private async Task VerifyDiscussionLeadIn(Action<string> log)
+    {
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        async Task Finish() { while(active!=null)await Task.Delay(10,timeout.Token); }
+        var saved=options;
+        int savedPolicy=AutoPicker.SelectedIndex;
+        const string first="我先说一下背景，现场只有 4 GB 显存。";
+        const string request="我先介绍一下剩下的条件，现场不能联网。现在想请你比较两种检测器的速度，注意不要只看准确率。";
+        try
+        {
+            ResetSession();
+            AutoPicker.SelectedIndex=(int)AutoMode.Questions;
+            options=new Options(Scene.Technical,ProjectLibrary.Create([],"检测器处理视频流。",timeout.Token)! with { Strict=true });
+            AcceptText(first);
+            AcceptText("以前有人问为什么显存不够？这只是背景，先不用回答。",gapMs:2400);
+            for(int i=1;i<=12;i++)
+                AcceptText($"第 {i} 组的传感器在不同环境下工作，每路每秒有 25 帧，接入时要先对齐时间戳。",gapMs:5500);
+            Verify(history.Count==0,"a multi-paragraph introduction alone is not a question");
+            AcceptText(request,gapMs:4600);
+            await Finish();
+            Verify(history.Count==1 && history[0].Question.Contains("比较两种检测器") &&
+                history[0].Context.Contains("4 GB") && history[0].Context.Contains("显存不够") && history[0].Context.Contains("第 12 组") &&
+                history[0].Context.Length>260,"carry earlier and recent background into the single embedded question");
+            AcceptText("补充一个条件，算上预处理时间。",gapMs:7600);
+            await Finish();
+            Verify(history.Count==1 && history[0].Question.Contains("预处理时间") && history[0].Context.Contains("4 GB"),
+                "late conditions retain the original lead-in");
+            AcceptText("下一题，请谈谈数据库事务。",gapMs:5500);
+            await Finish();
+            Verify(history.Count==2 && history[1].Context=="","a separate question does not inherit the previous setup");
+
+            ResetSession();
+            AcceptText(first);
+            AcceptText("你会如何选取检测器？",gapMs:1400);
+            await Finish();
+            const string tail="每个作业区都只有一块显卡。";
+            AcceptText(tail,gapMs:12,continuesCut:true);
+            await Finish();
+            Verify(history.Count==1 && history[0].Question.EndsWith(tail) && history[0].Context.Contains("4 GB"),
+                "continuous speech after a safety cut keeps conditions after the question");
+            AcceptText("数据库事务的隔离级别有哪些？",gapMs:15,continuesCut:true);
+            await Finish();
+            Verify(history.Count==2 && history[1].Context=="","a safety cut does not merge distinct questions");
+
+            foreach(string boundary in new[]{"flush","capture","scope","silence","topic","manual"})
+            {
+                ResetSession();
+                AcceptText(first);
+                if(boundary=="capture")audioVersion++;
+                if(boundary=="scope")options=options with {Scope=options.Scope+1};
+                if(boundary=="manual"){AutoPicker.SelectedIndex=(int)AutoMode.Manual;AutoPicker.SelectedIndex=(int)AutoMode.Questions;}
+                AcceptText(boundary=="topic"?"换个话题，请讨论数据库事务。":request,
+                    gapMs:boundary=="flush"?null:boundary=="silence"?31000:1400);
+                await Finish();
+                Verify(history.Count==1 && history[0].Context=="" && !history[0].Question.Contains("4 GB"),
+                    "background isolation at "+boundary);
+            }
+            var initial=DateTimeOffset.UtcNow;
+            var passages=Enumerable.Range(0,40).Select(i=>new Utterance(initial.AddSeconds(i*9),
+                $"第 {i} 段背景。"+new string('甲',350)+"𠀋",false,"")).ToList();
+            var bounded=Questions.Segment(request,initial.AddSeconds(360),passages,false);
+            Verify(bounded.Context.Length+request.Length<=12_000 && bounded.Context.Contains("第 10 段背景") &&
+                bounded.Context.EndsWith("𠀋") && bounded.Context.IsNormalized(),
+                "bound a continuous setup by text, not elapsed time or a small turn count");
+            Verify(Questions.Segment(new string('甲',11_998)+"？",initial.AddSeconds(360),passages,false).Context=="",
+                "one spare code unit cannot fit both an excerpt and an ellipsis");
+            Verify(QuestionContinuation.TryJoin(new string('甲',1350)+"请设计一个缓存。","补充一个条件，最多 3 MB。",6500)?.Contains("3 MB")==true &&
+                !Questions.IsQuestion("我们需要考虑如何实现故障降级。") &&
+                Questions.IsQuestion("用户以前问过怎么重放消息这只是背景我现在想问你会如何提交偏移量") &&
+                Questions.IsQuestion("我们先说背景线上不能额外申请机器我的问题是你会怎么优化延迟目标是二十毫秒"),
+                "long continuation, declarative setup and unpunctuated request");
+            log("PASS long technical speech, embedded question, safety cut, late constraint, bounded text and background isolation");
+        }
+        finally
+        {
+            ResetSession();
+            AutoPicker.SelectedIndex=savedPolicy;
+            options=saved;
+        }
+    }
+
     // A loopback-only stream controlled by the test. Delay, interrupt and finish
     // requests separately so a fast model cannot hide an incorrect handoff.
     private async Task VerifyLateReplies(string folder, Action<string> log)
     {
+        await VerifyDiscussionLeadIn(log);
         ResetSession();
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var token=timeout.Token;

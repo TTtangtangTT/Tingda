@@ -11,10 +11,11 @@ namespace EchoDesk;
 // Remote describes the historical answer. It is never permission to send anything.
 internal sealed record SavedTurn(string Question, string Source, DateTimeOffset Time, bool Demo, bool Remote,
     bool DirectOnly, int Scope, Scene Topic, string Answer, string State, string Reference, bool Revised,
-    bool Direct, bool MissingFigure);
+    bool Direct, bool MissingFigure,
+    [property: JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? SpokenContext = null);
 internal sealed record SavedChat(Guid Id, string Title, DateTimeOffset Updated, Scene Scene, AutoMode Mode,
     int Scope, ProjectLibrary? Project, Utterance[] Speech, SavedTurn[] Turns, int Selected, string Draft,
-    Guid DiskRevision = default);
+    Guid DiskRevision = default, bool ModelAnalysis = true);
 internal sealed record ChatStub(Guid Id, string Title, DateTimeOffset Updated)
 {
     [JsonIgnore] internal Guid DiskRevision { get; init; }
@@ -44,7 +45,8 @@ internal sealed partial class ChatArchive(string root)
     // prompt, request, error, generation buffer, audio or send queue is reachable.
     private sealed record Materials(ProjectDocument[] Files, string Notes, bool Strict, string Summary);
     private sealed record Content(Scene Scene, AutoMode Mode, int Scope, Materials? Project, Utterance[] Speech,
-        SavedTurn[] Turns, int Selected, string Draft);
+        SavedTurn[] Turns, int Selected, string Draft,
+        [property: JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool DisableAnalysis = false);
 
     internal int UnreadableCount { get; private set; }
 
@@ -80,7 +82,7 @@ internal sealed partial class ChatArchive(string root)
         var info = new ChatStub(chat.Id, chat.Title, chat.Updated);
         CheckInfo(info, chat.Id);
         var project = chat.Project is { } p ? new Materials(p.Files, p.Notes, p.Strict, p.Summary) : null;
-        var data = new Content(chat.Scene, chat.Mode, chat.Scope, project, chat.Speech, chat.Turns, chat.Selected, chat.Draft);
+        var data = new Content(chat.Scene, chat.Mode, chat.Scope, project, chat.Speech, chat.Turns, chat.Selected, chat.Draft, !chat.ModelAnalysis);
         Check(data, ct);
         data = data with { Turns = data.Turns.Select(HistoryOnly).ToArray() };
         if (project != null) data = data with { Project = project with { Summary = VisibleText(project.Summary) } };
@@ -140,7 +142,7 @@ internal sealed partial class ChatArchive(string root)
         }
         ct.ThrowIfCancellationRequested();
         return new(id, header.Info.Title, header.Info.Updated, data.Scene, data.Mode, data.Scope, project,
-            data.Speech, data.Turns.Select(HistoryOnly).ToArray(), data.Selected, data.Draft, header.Revision);
+            data.Speech, data.Turns.Select(HistoryOnly).ToArray(), data.Selected, data.Draft, header.Revision, !data.DisableAnalysis);
     }
 
     internal void Delete(Guid id, Guid? expected = null)
@@ -293,7 +295,7 @@ internal sealed partial class ChatArchive(string root)
         if (!Enum.IsDefined(data.Scene) || !Enum.IsDefined(data.Mode) || data.Scope is < 0 or int.MaxValue ||
             data.Speech == null || data.Turns == null || data.Draft == null ||
             data.Selected < -1 || data.Selected >= data.Turns.Length) throw Invalid();
-        if (data.Speech.Length > 50_000 || data.Turns.Length > 10_000 || data.Draft.Length > 8192) throw TooLarge();
+        if (data.Speech.Length > 50_000 || data.Turns.Length > 10_000 || data.Draft.Length > 16_384) throw TooLarge();
         long length = data.Draft.Length;
         foreach (var s in data.Speech)
         {
@@ -307,8 +309,9 @@ internal sealed partial class ChatArchive(string root)
             ct.ThrowIfCancellationRequested();
             if (t == null || string.IsNullOrWhiteSpace(t.Question) || t.Scope < 0 || !Enum.IsDefined(t.Topic) ||
                 t.Source == null || t.State == null || t.Answer == null || t.Reference == null) throw Invalid();
-            if (t.Question.Length > 16_384 || t.Answer.Length > 32_768 || t.Reference.Length > 32_768) throw TooLarge();
-            length += t.Question.Length + t.Answer.Length + t.Reference.Length;
+            if (t.Question.Length > 16_384 || t.Answer.Length > 32_768 || t.Reference.Length > 32_768 ||
+                t.SpokenContext?.Length > 12_000) throw TooLarge();
+            length += t.Question.Length + t.Answer.Length + t.Reference.Length + (t.SpokenContext?.Length ?? 0);
         }
         if (length > 8_000_000) throw TooLarge();
         if (data.Project is not { } p) return;

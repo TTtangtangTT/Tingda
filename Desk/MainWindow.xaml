@@ -298,7 +298,7 @@
         <StackPanel Orientation="Horizontal"><TextBlock Text="提问"/><TextBlock Text="&#xE898;" Style="{StaticResource Glyph}" Margin="7,0,0,0" FontSize="14"/></StackPanel>
        </Button>
        <Grid Margin="0,0,8,0">
-        <TextBox x:Name="Input" FontFamily="{DynamicResource ReadingFont}" BorderThickness="0" Background="Transparent" Padding="2,6" FontSize="15" AcceptsReturn="True" TextWrapping="Wrap" MinLines="1" MaxLines="4" VerticalScrollBarVisibility="Auto" MaxLength="2800" PreviewKeyDown="InputKeys" TextChanged="TextChanged" AutomationProperties.Name="手动输入问题" ToolTip="Enter 发送，Shift+Enter 换行。本地模型对超过 720 字的问题只保留首尾，长资料建议放入背景资料。"/>
+        <TextBox x:Name="Input" FontFamily="{DynamicResource ReadingFont}" BorderThickness="0" Background="Transparent" Padding="2,6" FontSize="15" AcceptsReturn="True" TextWrapping="Wrap" MinLines="1" MaxLines="4" VerticalScrollBarVisibility="Auto" MaxLength="16384" PreviewKeyDown="InputKeys" TextChanged="TextChanged" AutomationProperties.Name="手动输入问题" ToolTip="Enter 发送，Shift+Enter 换行。长发言会自动提炼问题和条件，原话保留在历史中。"/>
         <TextBlock x:Name="InputHint" IsHitTestVisible="False" Text="输入或修改问题，按 Enter 发送" Foreground="{DynamicResource Faint}" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
        </Grid>
       </DockPanel>

@@ -9,6 +9,12 @@ internal static class PhraseTiming
     private static Regex Rule(string expression) => new(expression,
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
     private static readonly Regex Spaces = Rule(@"\s+");
+    // A stage transition must split the acoustic phrase too. Otherwise a new
+    // topic may already have been glued to the setup by the time it reaches
+    // the transcript. "另外一个条件" and "接下来请结合…" still belong to it.
+    private static readonly Regex TopicChange = Rule(
+        @"^(?:(?:好的?|那么|现在|我们?|咱们|那我们|接下来)[，, ]*)*(?:换(?:一)?(?:个|道)?(?:问题|话题|题目)|下(?:一)?(?:个|道)?(?:问题|话题|题)|另(?:一|外一)(?:个|道)(?:问题|话题|题)|(?:还想问|再问|还有)(?:你|您)?一?(?:个|道)(?:问题|题)|第\s*[二三四五六七八九十\d]+\s*(?:个|道)?(?:问题|题)|跳过(?:这个|刚才|前面)|刚才的先不谈|先不谈|到此为止|面试结束|(?:next question|new topic|on another note|moving on|let's switch|a different question)\b)");
+    internal static bool StartsNewTopic(string text) => TopicChange.IsMatch(text.TrimStart());
     private static readonly Regex OpenEnd = Rule(
         @"(?:请问|我想问|想了解|想请教|我想说|你刚才说|你提到|关于|对于|比方说|比如说|举个例子|具体来说|换句话说|也就是说|首先|另外|接下来|还有一个问题|主要是|问题是|原因是|假如|假设|如果|那么|因为|所以|但是|或者|然后|同时|以及|也就是|通过|针对|结合|考虑到|包括|采用|使用|选择|需要|负责|如何|你为什么|您为什么|能不能|能否|可不可以|是不是|有没有|请你|请您|能否请你|能否请您|可以|怎么|怎样|是怎么|用了什么|是什么样的|在这个项目中|在这个项目里|这个项目的|[的把将和与给及让]|(?:你|您|们|是|如何|怎么|怎样|为什么|尝试|需要|能否|会|可以|请|要|再|然后|先|当时|通常)(?:在|从|对|向|用|想|能))(?:一下|点|呢|啊|呃|嗯)*$");
     private static readonly Regex OpenStart = Rule(
@@ -76,6 +82,7 @@ internal static class PhraseTiming
 
     public static bool Separate(string earlier, string next)
     {
+        if (StartsNewTopic(next)) return true;
         string start=Clean(next);
         if (start.Length == 0 || WaitMs(earlier)>2200 || WaitMs(next)>2200) return false;
         return NewQuestion.IsMatch(start) || EnglishQuery.IsMatch(start) ||

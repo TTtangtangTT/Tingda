@@ -38,6 +38,14 @@ public partial class MainWindow
             "回到之前讲的 ByteTrack，它的关联条件是什么？","",false)!;
         Verify(earlier.Subject.Question==start.Question && earlier.Rounds.All(t=>!t.Question.Contains("Transformer")),
             "explicit return to an older topic skips intervening subjects");
+        var conditions=ConversationMemory.Select([
+            new("更正一下，YOLOv8 的单帧耗时上限改为 40 毫秒，检测任务不变。","按新时限验证。"),
+            new("另一个问题，数据库时延上限为 90 毫秒。","索引。"),
+            new("用 YOLOv8 检测瓶盖缺陷，单帧耗时上限为 70 毫秒。","原计划70。")],
+            "回到之前的 YOLOv8。我想问的是，现场检测什么，最新的上限是多少？","",false);
+        Verify(conditions is {Rounds.Length:2} && conditions.Rounds[0].Question.Contains("瓶盖") &&
+            conditions.Rounds[1].Question.Contains("40") && conditions.Rounds.All(t=>t.Answer==""),
+            "keep the named topic when a conversational lead-in precedes a question about a limit");
         var changed=ConversationMemory.Select([new("我说的是 YOLOX，不是 ByteTrack。","检测器。"),..chain],"它的原理呢？","",false)!;
         Verify(changed.Subject.Question.Contains("YOLOX") && !changed.Subject.Question.Contains("ByteTrack") &&
             changed.Rounds.Length==1,"the corrected subject wins over the superseded topic");

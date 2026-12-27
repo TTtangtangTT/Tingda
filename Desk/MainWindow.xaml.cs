@@ -78,6 +78,12 @@ public partial class MainWindow : Window
         internal int CompressedRounds;
         // For local inspection during this session only. Not archived, exported or indexed.
         internal string UsedContext="", InitialContext="";
+        internal string FocusQuestion="",FocusBackground="",ModelSummary="",AnalysisSource="",Phase="";
+        internal bool LongInput,ReusedReview,Analyzed;
+#if VERIFICATION
+        internal string ModelTrace="";
+#endif
+        internal string DisplayQuestion=>FocusQuestion.Length>0?FocusQuestion:Question;
         public TimeSpan First;
     }
     public MainWindow()
@@ -283,7 +289,7 @@ public partial class MainWindow : Window
         run.Backlog += () => Dispatch(() => Notify("处理速度暂时跟不上播放，部分音频已跳过。请关闭其他高负载程序。"));
         run.Interim += (text,gapMs) => Dispatch(() => ShowDraft(text,gapMs,demo));
         run.WaitingChanged += value => Dispatch(() => SetWaiting(value));
-        run.Final += (text,gapMs) => Dispatch(() => AcceptText(text,demo,gapMs));
+        run.Final += (text,gapMs,cut) => Dispatch(() => AcceptText(text,demo,gapMs,cut));
         AudioControls();
         if (LocalBrain.Installed && (demo || (Policy!=AutoMode.Manual && !options.UsesApi && options.Project?.Strict!=true)))
             _ = WarmAsync(AnswerOptions(demo));

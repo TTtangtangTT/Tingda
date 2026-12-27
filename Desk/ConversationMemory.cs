@@ -13,6 +13,9 @@ public partial class MainWindow
         internal static Prior[] Snapshot(List<Turn> history,Turn current,Turn? retry=null,
             IReadOnlySet<Turn>? approvedHistory=null)
         {
+            // Check the original lead-in before focusing a long question.
+            // An explicit reset may be outside the selected question span.
+            if(Reset.IsMatch(current.Question) || Reset.IsMatch(current.Context))return [];
             bool Approved(Turn t)=>current.Remote && !current.Demo && approvedHistory?.Contains(t)==true;
             bool SameContext(Turn t)=>t.Topic==current.Topic && t.Demo==current.Demo &&
                 (t.Scope==current.Scope && (!current.Remote || t.Remote) || Approved(t));
@@ -32,7 +35,11 @@ public partial class MainWindow
                 string answer=current.DirectOnly || (t.Remote!=current.Remote && !Approved(t)) || t.Direct || t.MissingFigure ||
                     t.Answer.Contains("<think",StringComparison.OrdinalIgnoreCase) ||
                     t.Answer.Contains("</think",StringComparison.OrdinalIgnoreCase)?"":t.Answer;
-                candidates.Add(new(t.Question,answer));
+                // A spoken follow-up may name its subject only in the lead-in.
+                // Eligibility above is checked before combining any original text.
+                string question=t.Context.Length>0 && (t.Context.Length>240 || Questions.Elliptic(t.Question))?
+                    t.Context+"\n"+t.Question:t.Question;
+                candidates.Add(new(question,answer));
             }
             return candidates.ToArray();
         }
@@ -55,7 +62,7 @@ public partial class MainWindow
         private static readonly Regex Collective=Rule(
             @"这(?:两|三|几|些)(?:个|种|套|条|次|轮)|二者|两者|前者.{0,8}后者|(?:总结|概括|串起|回顾|归纳).{0,12}(?:问答|对话|前面|上面|刚才|之前|刚刚|上次)|\b(?:both|these two|summarize our)\b");
         private static readonly Regex Correction=Rule(
-            @"我(?:刚才)?(?:说错了|改一下)|更正(?:一下|为)?|(?:我|想问|刚才说|我想问|我说|问)的(?:意思)?是|改成|而是|准确地说|\bi meant\b");
+            @"我(?:刚才)?(?:说错了|改一下)|更正(?:一下|为)?|(?:我|想问|刚才说|我想问|我说|问)的(?:意思)?是|改成|改为|而是|准确地说|\bi meant\b");
         private static readonly Regex Definition=Rule(
             @"^(?:请问|请|能否|帮我|简单|详细|你|您)*(?:什么是|介绍一下|解释一下)|(?:是什么|是什么原理|的原理|的工作原理|有什么特点)[?？。]?$|^what is\b");
         // Ignore interview phrasing, conversational cues and common topic
@@ -79,7 +86,12 @@ public partial class MainWindow
             if(negative>0)revised=revised[..negative];
             // "Redis 缓存改成 20 秒" still refers to Redis, whereas
             // "改成 YOLOX" changes the subject itself.
-            if(edit.Value=="改成" && !Terms(revised).Any(Named))return text;
+            // "回到之前的 X。我想问的是，指标上限是多少？"
+            // still names X. Otherwise an intent such as '上限' can hide
+            // an earlier description of the task under discussion.
+            if(!Terms(revised).Any(Named) && (edit.Value is "改成" or "改为" ||
+                edit.Value.Contains("问") && Return.IsMatch(text[..edit.Index]) &&
+                Terms(text[..edit.Index]).Any(Named)))return text;
             return revised.Length>=2?revised:text;
         }
         private static bool Dependent(string q)=>Questions.Elliptic(q) || Reference.IsMatch(q) || ShortRequest.IsMatch(q)

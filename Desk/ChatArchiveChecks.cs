@@ -77,6 +77,14 @@ internal static class ChatArchiveChecks
         Check(store.Load(two, default) is { Project: null, Speech.Length: 0, Turns.Length: 0, Draft: "", Selected: -1 },
             "chat isolation");
 
+        Check(restored.ModelAnalysis,"default analysis for an older archive");
+        var longSource=new string('背',11000)+"最高延迟 20 毫秒。";
+        store.Save(b with {ModelAnalysis=false, Draft=new string('字',16384),
+            Turns=[question with {SpokenContext=longSource,Source="会议提问"}]},default);
+        var spoken=store.Load(two,default);
+        Check(!spoken.ModelAnalysis && spoken.Draft.Length==16384 && spoken.Turns[0].SpokenContext==longSource,
+            "preserve long speech, expanded input and local analysis preference");
+        store.Save(b,default);
         var updated = a with { Title = "新标题", Updated = now.AddMinutes(2) };
         Reject<OperationCanceledException>(() => store.Save(updated, canceled), "canceled overwrite");
         Reject<OperationCanceledException>(() => store.List(canceled), "canceled list");

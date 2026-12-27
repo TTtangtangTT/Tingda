@@ -34,6 +34,10 @@ public partial class Preferences : Window
         LocalName.Text=LocalBrain.ModelId+"  ·  "+LocalBrain.Quantization;
         Provider.ItemsSource=new[]{"本地模型","API 模型 · 外部接口"};
         Provider.SelectedIndex=current.Remote || preferApi?1:0;
+        ModelAnalysis.IsChecked=current.ModelAnalysis;
+        ModelAnalysis.IsEnabled=current.Project?.Strict!=true;
+        ModelAnalysis.Checked+=(_,_)=>RefreshPrivacy();
+        ModelAnalysis.Unchecked+=(_,_)=>RefreshPrivacy();
         RefreshModelTip();
         FlashPreset.Content=OnlineAnswer.DeepSeekFlash;
         ProPreset.Content=OnlineAnswer.DeepSeekPro;
@@ -137,6 +141,10 @@ public partial class Preferences : Window
     private void RefreshPrivacy()
     {
         var project=Result.Project;
+        AnalysisHint.Text=project?.Strict==true?"仅依据资料回答时，暂停模型分析。":
+            ModelAnalysis.IsChecked!=true?"从原话和历史问答中筛选相关片段。":
+            Provider.SelectedIndex==1?"用当前模型提炼长问题、总结对话，可能多一次付费请求。":
+            "由本地模型提炼长问题、总结较早对话，可能需要多等一会儿。";
         bool allow=project is {Strict:false} && AllowProjectApi.IsChecked==true;
         Save.Content=Provider.SelectedIndex!=1 ? "应用" : project!=null && !allow ? "保存配置" : "应用并使用 API";
         if(project==null)
@@ -148,13 +156,14 @@ public partial class Preferences : Window
                 "问题、相关资料、转写和本聊天的相关问答节选和要点"+
                 "。"+
                 "请确认有权分享，服务商可能收费或留存文字。";
+        if(ModelAnalysis.IsChecked==true && project?.Strict!=true)PrivacyTip.Text+="分析时会另发相关发言或已允许参考的历史片段。";
         if(web && (project==null || allow))PrivacyTip.Text+="相关网页摘录或内置说明也会随问题发送。";
     }
     private Options? Config()
     {
         bool online=Provider.SelectedIndex==1;
         var c=Result with {
-            Remote=online,Detailed=Length.SelectedIndex==1,Stream=Stream.IsChecked==true,
+            ModelAnalysis=ModelAnalysis.IsChecked==true,Remote=online,Detailed=Length.SelectedIndex==1,Stream=Stream.IsChecked==true,
             Endpoint=OnlineAnswer.NormalizeEndpoint(Url.Text),Model=Model.Text.Trim(),Key=online?KeyBox.Password.Trim():"",
             AllowProjectApi=online && Result.Project is {Strict:false} && AllowProjectApi.IsChecked==true
         };
@@ -191,6 +200,7 @@ public partial class Preferences : Window
         Save.IsEnabled=Provider.IsEnabled=Url.IsEnabled=Model.IsEnabled=KeyBox.IsEnabled=!testing;
         DeepSeekPreset.IsEnabled=DeepSeekModels.IsEnabled=Stream.IsEnabled=!testing;
         RememberApi.IsEnabled=ForgetApi.IsEnabled=!testing;
+        ModelAnalysis.IsEnabled=!testing && Result.Project?.Strict!=true;
         AllowProjectApi.IsEnabled=!testing && Result.Project is {Strict:false};
     }
     internal bool PrepareResult()

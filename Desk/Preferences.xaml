@@ -43,6 +43,10 @@
       <ComboBox x:Name="Length" AutomationProperties.Name="回答长度"/>
      </StackPanel>
     </Grid>
+    <DockPanel Margin="0,12,0,0" VerticalAlignment="Center">
+     <CheckBox x:Name="ModelAnalysis" Content="模型分析" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="让当前回答模型提炼长发言里的问题和条件，总结相关的较早对话。关闭后仍会从原文筛选相关片段。"/>
+     <TextBlock x:Name="AnalysisHint" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+    </DockPanel>
     <StackPanel x:Name="LocalPane" Margin="0,11,0,0">
      <Border Background="{DynamicResource Wash}" CornerRadius="9" Padding="14,11">
       <StackPanel>

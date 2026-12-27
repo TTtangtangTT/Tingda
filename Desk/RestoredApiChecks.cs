@@ -51,6 +51,13 @@ public partial class MainWindow
         async Task<string> ReadPayload(string question,bool reject=false)
         {
             var turn=ui.Ask(question,"手动提问","")!;
+            if(ui.SharesRestored)
+            {
+                // A malformed review must fall back to approved excerpts.
+                var analysis=await Receive(false);
+                Verify(analysis.Contains("【较早对话】") && analysis.Contains(kept) &&
+                    !analysis.Contains(excluded) && !analysis.Contains("联合索引"),"only opted-in and relevant review input");
+            }
             string original=reject?await Receive(true):"";
             string contents=await Receive(false);
             while(ui.active!=null)await Task.Delay(15,ct);

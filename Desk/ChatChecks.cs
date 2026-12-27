@@ -15,6 +15,8 @@ public partial class MainWindow
     {
         PublicTermsChecks.Run(log);
         VerifyConversationMemory(log);
+        QuestionFocusChecks.Run(log);
+        await VerifySemanticApi(folder,log);
         AnswerServiceStoreChecks.Run(folder,log);
         VerifyModelSwitch(folder,log);
         await VerifyResearch(folder,log);
@@ -127,8 +129,13 @@ public partial class MainWindow
         settings.Url.Text="https://example.org/v1";
         Verify(settings.AllowProjectApi.IsChecked!=true,"changed host cannot reuse access");
         settings.DeepSeekPreset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Picture((FrameworkElement)settings.Content,574,655,View("chat-settings"));
+        Verify(settings.ModelAnalysis.IsChecked==true && settings.AnalysisHint.Text.Contains("付费"),
+            "analysis enabled and extra API request disclosed");
+        Picture((FrameworkElement)settings.Content,574,726,View("chat-settings"));
         Picture((FrameworkElement)settings.Content,424,361,View("chat-settings-tiny"));
+        settings.ModelAnalysis.IsChecked=false;
+        settings.Provider.SelectedIndex=0;
+        Verify(settings.PrepareResult() && !settings.Result.ModelAnalysis,"turn off analysis for this chat");
         settings.Close();
         var library=new ProjectWindow(web with {Key=""},brain,()=>false);
         Verify(!library.AllowApi && library.TopicButtons.Children.Count>0,"local keywords shown, API disabled");

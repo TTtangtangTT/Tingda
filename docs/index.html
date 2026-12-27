@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f9ff">
-  <meta name="description" content="听答是一款 Windows 面试与答辩助手。实时转写提问，结合项目资料回答追问。长对话会在本机自动提取要点，聊天可加密保存。仅限非商业使用。">
+  <meta name="description" content="听答是一款 Windows 面试与答辩助手。实时转写提问，从长发言中提炼问题与条件，结合项目资料和较早的问答回答追问。聊天可在本机加密保存。仅限非商业使用。">
   <meta name="referrer" content="no-referrer">
   <meta property="og:title" content="听答 · 面试与答辩助手">
   <meta property="og:description" content="把提问转成文字，从自己的项目资料里找出回答的依据。">
@@ -48,9 +48,9 @@
       <div class="ribbon" aria-hidden="true"></div>
       <div class="wrap lead">
         <div class="intro">
-          <p class="platform"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#window"/></svg> Windows 桌面版<span></span>v1.6.0</p>
+          <p class="platform"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#window"/></svg> Windows 桌面版<span></span>v1.7.0</p>
           <h1 id="headline">面试与答辩助手</h1>
-          <p class="summary">听答实时转写提问，结合<span>项目资料</span>回答追问。对话变长后，听答会在本机自动提取要点，方便接着问。</p>
+          <p class="summary">听答实时转写提问，从长发言里找出问题和限制条件，再结合<span>项目资料</span>与前面的对话回答追问。</p>
           <div class="actions">
             <a class="button primary" href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#download"/></svg>下载 Windows 版</a>
             <a class="button secondary" href="Tingda-Guide.pdf"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#book"/></svg>使用指南</a>
@@ -85,7 +85,7 @@
         <div class="steps">
           <a href="assets/chats.png" class="step active" data-name="分项目保存和切换聊天">
             <span class="number">01</span><span><strong>新聊天</strong>
-            <span class="explain">一个项目开一个聊天。拖入文档，点「应用资料」就能提问。听答会参考近期相关片段和较早问答的要点。</span></span>
+            <span class="explain">一个项目开一个聊天。拖入文档，点「应用资料」就能提问。聊得久了，模型还能帮你梳理较早的问答。</span></span>
           </a>
           <a href="assets/sources.png" class="step" data-name="查找原文">
             <span class="number">02</span><span><strong>核对原文</strong>
@@ -93,7 +93,7 @@
           </a>
           <a href="assets/preview.png" class="step" data-name="会议提问与回答建议">
             <span class="number">03</span><span><strong>会议问答</strong>
-            <span class="explain">选择正在开会的应用。对方补充条件时，听答会尝试合并提问，等新回答可以阅读再换下原答。</span></span>
+            <span class="explain">选好会议应用。对方讲了很多背景，听答会自动找出问题和条件。停顿后又补充半句时，会尝试接上原问题。</span></span>
           </a>
           <a href="assets/private.png" class="step" data-name="隐身模式浮窗示例">
             <span class="number">04</span><span><strong>隐身模式</strong>
@@ -115,11 +115,11 @@
         <ol>
           <li><span>1</span>
             <h3>解压 Windows 版</h3>
-            <p>把<a href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip">下载包</a>完整解压到可写目录，打开「听答 1.6.exe」。请保留旁边的三个文件夹。若提示缺少运行环境，请安装 <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0">.NET 10 桌面运行时 x64</a>。</p>
+            <p>把<a href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip">下载包</a>完整解压到可写目录，打开「听答 1.7.exe」。请保留旁边的三个文件夹。若提示缺少运行环境，请安装 <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0">.NET 10 桌面运行时 x64</a>。</p>
           </li>
           <li><span>2</span>
             <h3>选择回答方式</h3>
-            <p>转写和查原文可以直接用。想在本机生成回答，点<a class="open-image" data-name="获取本地回答模型" href="assets/setup.png">「获取模型」</a>下载约 2.50 GB 的模型或选取已有文件。也可在<a class="open-image" data-name="模型设置 · 配置外部接口与资料授权" href="assets/settings.png">「模型设置」</a>中接入自己的 API。</p>
+            <p>转写和查原文可以直接用。想在本机生成回答，点<a class="open-image" data-name="获取本地回答模型" href="assets/setup.png">「获取模型」</a>下载约 2.50 GB 的模型或选取已有文件。也可在<a class="open-image" data-name="模型设置 · 配置外部接口与资料授权" href="assets/settings.png">「模型设置」</a>中接入自己的 API。「模型分析」默认开启，分析和回答使用同一模型。</p>
           </li>
           <li><span>3</span>
             <h3>试一段内置音频</h3>
@@ -154,16 +154,16 @@
         <details>
           <summary>“整理概览”会读完整份资料吗？需要等它完成吗？</summary>
           <p>听答先在本机从资料中选出重点段落，再由模型阅读这些片段，整理项目目标、方法、分工和结果。概览便于你快速核对，资料不会用来训练本地模型。</p>
-          <p>点「应用资料」就能提问，无需等概览或联网分析完成。勾选「仅依据资料回答」会关闭联网分析。听答只查本机原文，不调用回答模型。历史问句只帮助找到相关段落，历史回答不能作为依据。</p>
+          <p>点「应用资料」就能提问，无需等概览或联网分析完成。勾选「仅依据资料回答」后，听答不联网查资料，也不调用模型总结或回答。相关历史问句只用来定位本机原文，旧回答不能作为项目依据。</p>
         </details>
         <details>
           <summary>从本地模型换到 API，需要重新整理资料吗？</summary>
-          <p>不用。在「回答建议」旁点<a class="open-image" data-name="选择本地模型或 API 模型" href="assets/switch.png">当前模型</a>，选择「本地模型」或「API 模型」。切换从下一问生效，保留原文索引、已有概览和当前聊天的网页缓存，不会重发之前的问题。各聊天的资料和问答互相隔离。更换资料或回答服务后，原来的问答不会自动发给新服务。</p>
+          <p>不用。在「回答建议」旁点<a class="open-image" data-name="选择本地模型或 API 模型" href="assets/switch.png">当前模型</a>，选择「本地模型」或「API 模型」。切换从下一问生效，保留原文索引、已有概览和当前聊天的网页缓存，不会重发之前的问题。各聊天互相隔离。更换资料或回答服务后，旧问答不会自动发给新服务。切换到另一 API 后点「重新生成」，只会重发当前显示的问题，不会附上原先收起的发言。只有同一聊天、模式、模型、权限和分析内容都不变时，才可能复用最近一次分析。清空聊天、切换模型或重启后不会复用。</p>
         </details>
         <details>
           <summary>声音和我的资料会发到哪里？</summary>
-          <p>听答在本机转写电脑播放的声音，不打开麦克风，不保存录音。用 API 回答时，服务商会收到当前问题，也可能收到相关转写、问答节选、压缩要点以及用到的网页摘录或内置说明。服务商可能收费或留存文字。</p>
-          <p>若 API 因上下文过长拒绝请求，听答会缩短历史后重试一次，可能产生额外费用。成功后点回答下方的参考轮数，可分别查看两次请求携带的历史片段。若第二次没有附带历史，点「历史已省略，查看重试」仍可核对首次请求的片段。</p>
+          <p>听答在本机转写播放声，不开麦克风，不保存录音。用 API 回答时，服务商会收到问题，也可能收到相关转写、历史节选、总结和已授权的原文或网页片段。开启「模型分析」后，听答还可能把筛出的较早问答和长发言原话或片段发给同一 API。提炼问题和总结前文合并为一次分析，可能多等一会儿。服务商可能收费或留存文字。</p>
+          <p>每次提问最多增加一次分析，接口兼容性重试另计。如果分析遇到认证失败、权限不足或限流，听答会停下并提示。若 API 因上下文过长拒绝回答请求，听答会缩短历史重试一次，可能产生额外费用。成功后点回答下方的蓝色状态，可核对两次请求携带的历史片段。</p>
           <p>勾选「允许 API 使用当前资料」后，听答可发送重点段落整理概览，提问时发送相关原文。若无本地模型且开启了「联网分析」，点「应用资料」后还会发送候选概念和重点片段，需要整理概览时在同一次请求中完成。「用 API 整理」只授权单次请求。</p>
         </details>
         <details>
@@ -178,18 +178,21 @@
         </details>
         <details>
           <summary>聊到别的话题后，还能接着问之前的问题吗？</summary>
-          <p>这次测试预置了 122 轮问答。第 1 轮说 Redis 缓存订单查询结果，有效期 5 分钟，第 7 轮改为 20 秒。重启后，第 123 问是“回到最早的 Redis 缓存，存什么、多久过期？只说最终的内容和有效期。”<a class="open-image" data-name="重启后继续追问 · 本地模型实测" href="assets/follow-up.png">本地模型回答“存订单查询结果，过期时间 20 秒。”</a>画面下方显示「参考 2 轮要点」。</p>
-          <p>听答根据问题和可用空间保留近期片段，从较早问答中摘取原句，尽量保留决定、更正、限制、数字和待办。要点可能遗漏细节。在普通窗口点回答下方的「参考 N 轮」或「参考 N 轮要点」，可核对本轮实际用到的历史。明细仅本次会话可查，重启后按原记录重新选取。压缩在本机完成，不另发 API 请求，也不会用对话训练模型。</p>
+          <p>这次测试预置了 122 轮问答。第 1 轮说 Redis 缓存订单查询结果，有效期 5 分钟。第 7 轮改为 20 秒。重启后，第 123 问是“回到最早的 Redis 缓存，存什么、多久过期？只说最终的内容和有效期。”本地模型答出了订单查询结果和更正后的 20 秒。<a class="open-image" data-name="重启后继续追问 · 本地模型实测" href="assets/follow-up.png">查看回答和「模型总结」状态</a>。</p>
+          <p>短问题有足够的上下文时直接回答。需要回顾早期问答时，听答先筛选相关片段，再交给当前模型总结。在普通窗口点回答下方的蓝色状态，打开「本轮问题和上下文」核对背景和参考内容。隐身模式不显示入口。总结可能漏掉细节或理解有误，重要信息请回看原话。听答不会用聊天训练模型。</p>
         </details>
         <details>
           <summary>聊天保存在哪里？可以临时使用吗？</summary>
-          <p>「自动保存」默认开启。听答用当前 Windows 账户在本机加密保存已应用的资料和概览、转写、问答及草稿。重启后可继续上次自动保存的聊天，听答按当前权限重新提取要点。收听、联网分析和 API 授权需重新开启。</p>
-          <p>恢复的问答默认不发给 API。如需接着问，先停止收听，等本轮回答完成，再打开「聊天」核对服务地址，勾选「允许 API 参考恢复的问答」。后续提问会按需发送节选和要点，可能包括很早的内容。重启、更换资料或切换回答服务后需重新授权。</p>
-          <p>先关闭「自动保存」，再按 Ctrl + N 新建临时聊天。听答仍会在内存中提取要点，不会自动写入聊天文件。选用 API 时仍可能向服务商发送相关内容。已有存档会保留。按 Ctrl + S 可手动保存，点「聊天」可打开、改名或删除。</p>
+          <p>「自动保存」默认开启。听答用当前 Windows 账户在本机加密保存已应用的资料和概览、转写、问答及草稿。1.7 可以继续使用 1.6 的存档。重启后默认在本机继续上次聊天，收听、联网分析和 API 授权需重新开启。</p>
+          <p>恢复的问答默认不发给 API。需要接续时，先停止收听，等本轮回答完成，再打开「聊天」核对服务地址，勾选「允许 API 参考恢复的问答」。以后提问时可能会发送较早的问答供分析或回答。更换资料、切换回答服务或重启后需重新授权。</p>
+          <p>临时使用时先关闭「自动保存」，再按 Ctrl + N 新建聊天。听答在内存中处理，不自动写入聊天文件。选用 API 时仍会按授权发送相关内容。已有存档会保留。按 Ctrl + S 可手动保存，点「聊天」可打开、改名或删除。</p>
         </details>
         <details>
-          <summary>对方停顿后又补充半句，原回答会消失吗？</summary>
-          <p>继续说话时，原回答仍然可见。听答最多回看 30 秒，根据前后措辞判断是否续接。比如“再补充一个条件”通常会合并重答，“下一个问题”通常会另开一题。判断有误时可以编辑问题再提问。</p>
+          <summary>对方讲了一大段背景，问题夹在中间怎么办？</summary>
+          <p>我们在 1,205 字的模拟门店收银介绍中间问“如何保证重复通知不会导致订单重复扣款？”本机 Qwen 找到了问题，也保留了唯一交易流水号、只能用 MySQL、不能加 Redis 这三个条件。点回答下方的「已提炼问题」可对照原话。<a class="open-image" data-name="长发言里的支付回调问题 · 本地模型实测" href="assets/long-question.png">查看提炼后给出的回答</a>。</p>
+          <p>另一段模拟讨论先说明用 YOLOv8 检测瓶盖缺陷，后来把单帧耗时上限从 70 毫秒改为 40 毫秒。中间隔了 85 道其他练习，再问“现场具体检测什么，最新的单帧耗时上限是多少？”<a class="open-image" data-name="技术讨论 · 长背景和多轮追问" href="assets/vision-follow-up.png">查看第 88 问的回答</a>。</p>
+          <p>听答会自动收集连续发言，通常最多约 1.2 万字。输入框可粘贴 16,384 字。内容太长时会先筛选，模型不一定读到全文。「模型设置」里的「模型分析」默认勾选，本机用 Qwen，切到 API 后用所选服务。关闭开关、分析超时或结果无效时，听答仍会把本机筛出的内容交给所选模型回答。长发言可点「核对原话」。分析不会自动搜索网页。</p>
+          <p>停顿后又补充半句时，听答最多回看 30 秒，判断是否合并提问。新回答出现前仍显示原答，误判时可以编辑问题再问。</p>
         </details>
         <details>
           <summary>可以一次放进多少份资料？</summary>

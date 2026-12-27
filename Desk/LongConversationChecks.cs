@@ -84,6 +84,7 @@ public partial class MainWindow
             Verify(history.Count==prior.Count+1 && Input.Text=="","submit the restored draft exactly once");
             var reply=history[^1];
             log($"Q{history.Count} ({reply.UsedRounds} prior turns, {reply.CompressedRounds} compressed): {reply.Question}\n{reply.Answer}\n{Status.Text}");
+            log($"Model summary: {reply.ModelSummary}\nSynthetic review: {reply.ModelTrace}\nUsed: {reply.UsedContext}");
             Verify(reply.State=="已完成" && !reply.Remote && !reply.Direct && reply.Question==draft &&
                 reply.Answer.Length>0,"local generation: "+reply.State+" "+reply.Error);
         }
@@ -96,10 +97,12 @@ public partial class MainWindow
             Picture(Root,1054,705,Path.Combine(folder,"long-answer.png"));
             Verify(QuestionText.Text==draft && Output.Text==reply.Answer && HistoryLabel.Text==$"历史问题 {history.Count}" &&
                 Status.Text.Contains("要点") && ViewContext.Visibility==Visibility.Visible &&
-                reply.UsedContext.Contains("订单查询结果") && reply.UsedContext.Contains("20 秒") &&
+                Status.Text.Contains("模型总结") && reply.ModelSummary.Contains("订单查询结果") &&
+                Regex.IsMatch(reply.ModelSummary,@"20\s*秒") && reply.UsedContext.Contains(reply.ModelSummary) &&
                 !reply.UsedContext.Contains("访客头像") && !reply.UsedContext.Contains("投递") && !reply.UsedContext.Contains(draft),"show the recovered answer, total history and compressed context");
             Verify(ViewContext.Content is System.Windows.Controls.TextBlock label && label.Text==Status.Text &&
-                label.ActualWidth>80 && ContextDetail(reply)==reply.UsedContext.TrimEnd(),"visible context link and exact local excerpts");
+                label.ActualWidth>80 && ContextDetail(reply).Contains(reply.UsedContext.TrimEnd()) &&
+                reply.AnalysisSource.Length>0 && ContextDetail(reply).Contains(reply.AnalysisSource),"visible context link and exact local excerpts");
             stealth=true;
             UpdateAnswer();
             Verify(ViewContext.Visibility!=Visibility.Visible && !Status.Text.Contains("要点"),"hide history inspection in private mode");

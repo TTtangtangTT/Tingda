@@ -118,6 +118,19 @@ public partial class MainWindow
             while (!predicate()) { if (sw.Elapsed.TotalSeconds > seconds) throw new TimeoutException("Wait " + Status.Text + " " + NoticeText.Text); await Task.Delay(55); }
         }
         void Save(string name, int width = 1054, int height = 705) => Picture(Root,width,height,Out(name+".png"));
+        if(Environment.GetEnvironmentVariable("ECHODESK_SEMANTICAPI_ONLY")=="1")
+        {
+            QuestionFocusChecks.Run(log);
+            await VerifySemanticApi(folder,log);
+            Close();
+            return;
+        }
+        if(Environment.GetEnvironmentVariable("ECHODESK_SEMANTICLOCAL_ONLY")=="1")
+        {
+            await VerifySemanticLocal(folder,log);
+            Close();
+            return;
+        }
         if(Environment.GetEnvironmentVariable("ECHODESK_MEMORY_ONLY")=="1")
         {
             VerifyConversationMemory(log);

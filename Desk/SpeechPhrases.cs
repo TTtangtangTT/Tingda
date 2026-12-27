@@ -3,7 +3,7 @@ namespace EchoDesk;
 /// <summary>Hold verified VAD segments across short pauses. Only the audio consumer changes phrase state.</summary>
 internal sealed partial class Transcriber
 {
-    private const int MaxSpan = 54 * Rate, MaxJoint = 12 * Rate, MaxText = 680;
+    private const int MaxSpan = 54 * Rate, MaxJoint = 12 * Rate, MaxText = 680, MaxFinalText = 12_000;
     private int _pauseSamples = -1, _automaticWait, _segments;
     private long _position, _phraseStart, _speechEnd, _lastSignal;
     private long? _segmentOnset, _phraseOnset, _phraseVoiceEnd, _previousVoiceEnd;
@@ -16,6 +16,7 @@ internal sealed partial class Transcriber
 
     // Read synchronously in the matching Final / Partial callback, before dispatching to the UI.
     internal int? PreviousGapMs { get; private set; }
+    internal bool ContinuesCut { get; private set; }
     internal int? DraftGapMs { get; private set; }
 
     // A VAD onset arrives after several voiced frames. Locate the start once in
@@ -190,24 +191,32 @@ internal sealed partial class Transcriber
     private void PublishFinal(string text, long? onset, long? end, bool split)
     {
         PreviousGapMs = GapFromPrevious(onset);
+        // Only Reset(preserveBoundary: true) rebases the last voiced sample
+        // into the preceding clock. A manual flush sets it to null. A pause
+        // at the cut still counts as a real break between speakers.
+        ContinuesCut = _previousVoiceEnd is <= 0 && PreviousGapMs is >= 0 and <= 200;
         DraftGapMs = null;
         _previousVoiceEnd = end;
-        if (!split || text.Length <= MaxText) Final?.Invoke(text);
-        else foreach (var part in SplitLongText(text))
+        // 680 characters bounds the ASR working phrase, not a question. Keep
+        // a dense single recognition result intact for the downstream reader.
+        if (!split || text.Length <= MaxFinalText) Final?.Invoke(text);
+        else foreach (var part in SplitLongText(text,MaxFinalText))
         {
             Final?.Invoke(part);
-            PreviousGapMs = null; // A text-only split has no new acoustic boundary.
+            PreviousGapMs = 0; // A text-only split does not end this capture.
+            ContinuesCut = true;
         }
     }
 
     // Even a single dense 27-second segment can exceed the combined text budget.
     // Split it without dropping words or dividing a surrogate pair.
-    internal static IEnumerable<string> SplitLongText(string text)
+    internal static IEnumerable<string> SplitLongText(string text,int max=MaxText)
     {
-        while (text.Length > MaxText)
+        if(max<2)throw new ArgumentOutOfRangeException(nameof(max));
+        while (text.Length > max)
         {
-            int n = text.AsSpan(0, MaxText).LastIndexOfAny("。？！；，.!?,; ") + 1;
-            if (n < MaxText / 2) n = char.IsHighSurrogate(text[MaxText - 1]) ? MaxText - 1 : MaxText;
+            int n = text.AsSpan(0, max).LastIndexOfAny("。？！；，.!?,; ") + 1;
+            if (n < max / 2) n = char.IsHighSurrogate(text[max - 1]) ? max - 1 : max;
             yield return text[..n];
             text = text[n..];
         }

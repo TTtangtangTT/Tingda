@@ -270,6 +270,10 @@ internal static class OnlineAnswer
         return new(Has("invalid_request_error","invalid_parameter","400","422") ? Problem.Invalid : Problem.Unknown);
     }
 
+    // A rejection is not an invitation to send a second, possibly more
+    // detailed request. This also covers error events inside HTTP 200 SSE.
+    internal sealed class RequestDenied(string message):InvalidOperationException(message) { }
+
     private static InvalidOperationException Failure(int status, Problem kind, bool deepSeek)
     {
         string model = deepSeek ? $"请核对模型名，可填写 {DeepSeekFlash} 或 {DeepSeekPro}。" : "请核对服务商提供的模型 ID 和访问权限。";
@@ -287,7 +291,10 @@ internal static class OnlineAnswer
             (400,_) or (422,_) or (_,Problem.Invalid) => "请求参数无效，请确认接口支持 Chat Completions。" + model,
             _ => "请检查模型服务状态和接口配置。"
         };
-        return new InvalidOperationException((status == 0 ? "模型服务返回错误。" : $"HTTP {status}。") + hint);
+        string message=(status == 0 ? "模型服务返回错误。" : $"HTTP {status}。") + hint;
+        return status is 401 or 402 or 403 or 404 or 429 ||
+            kind is Problem.Auth or Problem.Permission or Problem.Balance or Problem.Rate or Problem.Model
+            ?new RequestDenied(message):new InvalidOperationException(message);
     }
 
     // Sniff the body because some compatible providers serve JSON even when
@@ -465,7 +472,7 @@ internal static class OnlineAnswer
             {
                 text = possibleKey + text;
                 if (text.Contains(key,StringComparison.Ordinal))
-                    throw new InvalidOperationException("回复含有认证信息，已停止显示。请检查接口地址并更换密钥。");
+                    throw new RequestDenied("回复含有认证信息，已停止显示。请检查接口地址并更换密钥。");
                 int keep=Math.Min(text.Length,key.Length-1);
                 while (keep>0 && !key.AsSpan().StartsWith(text.AsSpan(text.Length-keep),StringComparison.Ordinal)) keep--;
                 possibleKey = text[^keep..];

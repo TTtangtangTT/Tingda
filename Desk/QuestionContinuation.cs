@@ -10,6 +10,7 @@ namespace EchoDesk;
 internal static class QuestionContinuation
 {
     internal const int MaxGapMs = 30_000;
+    private const int MaxJoinedLength = 12_000;
     private static Regex Rule(string pattern) => new(pattern,
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
 
@@ -70,19 +71,22 @@ internal static class QuestionContinuation
         return 0;
     }
 
-    internal static string? TryJoin(string earlier, string next, int gapMs)
+    internal static string? TryJoin(string earlier, string next, int gapMs, bool sameSentence=false)
     {
-        if (gapMs is <0 or >MaxGapMs || earlier.Length+next.Length>1500) return null;
+        if (gapMs is <0 or >MaxGapMs || earlier.Length+next.Length>MaxJoinedLength+96) return null;
         string a=earlier.Trim().TrimEnd(EndMarks), tail=next.Trim().TrimStart(EndMarks);
         tail=FillerPrefix.Replace(tail,"").TrimStart(EndMarks);
         string b=tail.TrimEnd(EndMarks);
         if (a.Length==0 || b.Length==0 || IsFiller(a) || IsFiller(b) || Core(a)==Core(b) ||
-            Boundary.IsMatch(b) || ChangeOfTopic.IsMatch(b)) return null;
+            Boundary.IsMatch(b) || ChangeOfTopic.IsMatch(b) || PhraseTiming.StartsNewTopic(b)) return null;
         int overlap=Overlap(a,b);
         bool repeats=overlap>0 && (overlap==a.Length || Relative.IsMatch(b[overlap..].TrimStart(EndMarks)));
         if (overlap==b.Length) return null;
         if (repeats) { tail=tail[overlap..].TrimStart(EndMarks); b=tail.TrimEnd(EndMarks); }
-        bool extra=Clarification.IsMatch(b) || AdditionalClause.IsMatch(b) ||
+        // A native ASR safety cut can break an uninterrupted explanation in
+        // the middle of a constraint, with no "补充…" marker on its tail.
+        bool extra=(sameSentence && gapMs<=200 && !FreshRequest.IsMatch(b) && !Asking.IsMatch(b)) ||
+            Clarification.IsMatch(b) || AdditionalClause.IsMatch(b) ||
             (Constraint.IsMatch(b) && !FreshRequest.IsMatch(b) && !Asking.IsMatch(b));
         int wait=PhraseTiming.WaitMs(earlier);
         bool conditional=wait>=3000 && Conditional.IsMatch(a);
@@ -115,6 +119,6 @@ internal static class QuestionContinuation
         if (open && earlier.TrimEnd().EndsWith('？') && !extra && tail.EndsWith('。')) tail=tail[..^1]+"？";
         if (open && earlier.TrimEnd().EndsWith('?') && !extra && tail.EndsWith('.')) tail=tail[..^1]+"?";
         var result=a+divider+tail;
-        return result.Length<=720 && Core(result)!=Core(a) ? result : null;
+        return result.Length<=MaxJoinedLength && Core(result)!=Core(a) ? result : null;
     }
 }

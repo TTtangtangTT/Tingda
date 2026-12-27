@@ -7,13 +7,14 @@ public partial class MainWindow
 {
     // At most the last spoken line in this capture can be amended. The turn
     // reference distinguishes it from a manual question with identical text.
-    private sealed record SpokenLine(Utterance Line, Turn? Reply, int Version, string LatestPart, int ExtraGap=0, int Revisions=0);
+    private sealed record SpokenLine(Utterance Line, Turn? Reply, int Version, string LatestPart,
+        int BackgroundStart, int ExtraGap=0, int Revisions=0);
     private SpokenLine? lastSpoken;
     private bool previewingContinuation;
 
-    private bool MayContinue(int? gapMs, bool demo)
+    private bool InSameExchange(int? gapMs, bool demo)
     {
-        if (gapMs is not (>=0 and <=QuestionContinuation.MaxGapMs) || (!demo && Policy==AutoMode.Manual) ||
+        if (gapMs is not (>=0 and <=QuestionContinuation.MaxGapMs) ||
             lastSpoken is not { } last || last.Version!=audioVersion || last.Line.Demo!=demo ||
             last.Line.Scope!=options.Scope || last.ExtraGap+gapMs.Value>QuestionContinuation.MaxGapMs ||
             !ReferenceEquals(last.Line,speech.LastOrDefault())) return false;
@@ -21,13 +22,20 @@ public partial class MainWindow
             last.Reply.State is not ("已停止" or "已取消") && (demo || last.Reply.Topic==options.Scene));
     }
 
-    private string? ProspectiveQuestion(string text, int? gapMs, bool demo)
+    private bool MayContinue(int? gapMs,bool demo) =>
+        (demo || Policy!=AutoMode.Manual) && InSameExchange(gapMs,demo);
+
+    private string? ProspectiveQuestion(string text, int? gapMs, bool demo, bool continuesCut=false)
     {
         if (!MayContinue(gapMs,demo) || lastSpoken is not { } last || last.Revisions>=6) return null;
-        return QuestionContinuation.TryJoin(last.Line.Text,text,last.ExtraGap+gapMs.GetValueOrDefault());
+        // Completed setup sentences belong in Context, not in one enormous
+        // question heading. Keep their sentence boundaries and timestamps.
+        if(last.Reply==null && !last.Line.IsQuestion && last.Line.Text[^1] is '。' or '.' or '！' or '!')return null;
+        bool sameSentence=continuesCut && last.Reply!=null && last.Line.IsQuestion && !Questions.IsQuestion(text);
+        return QuestionContinuation.TryJoin(last.Line.Text,text,last.ExtraGap+gapMs.GetValueOrDefault(),sameSentence);
     }
 
-    internal void AcceptText(string text, bool demo=false, int? gapMs=null)
+    internal void AcceptText(string text, bool demo=false, int? gapMs=null, bool continuesCut=false)
     {
         waitingForSpeech=previewingContinuation=false;
         DraftBox.Visibility=Visibility.Collapsed;
@@ -45,27 +53,35 @@ public partial class MainWindow
             return;
         }
         Intro.Visibility=Visibility.Collapsed;
-        var joined=ProspectiveQuestion(text,gapMs,demo);
+        var joined=ProspectiveQuestion(text,gapMs,demo,continuesCut);
         if (joined!=null && lastSpoken is { } earlier)
         {
-            var revised=earlier.Line with {
-                Text=joined, IsQuestion=earlier.Line.IsQuestion || Questions.IsQuestion(joined) || Questions.IsQuestion(text)
-            };
+            // A previously declarative fragment can become a question when
+            // the next clause arrives. Include the entire setup before it.
+            var revised=Questions.Segment(joined,earlier.Line.When,speech,demo,options.Scope,
+                earlier.BackgroundStart,speech.Count-1,earlier.Line.IsQuestion || Questions.IsQuestion(text));
             AddTranscript(revised,true);
             Turn? reply=earlier.Reply;
             if (reply!=null)
                 reply=ReviseAnswer(reply,revised);
             else if (demo || Questions.ShouldAsk(revised,Policy,speech.Take(speech.Count-1)))
                 reply=Ask(revised.Text,demo?"音频试用":"会议提问",revised.Context,true,demo);
-            lastSpoken=new(revised,reply,audioVersion,text,Revisions:earlier.Revisions+1);
+            // Bound repeated regenerations, not setup statements that have
+            // never been submitted to a model.
+            lastSpoken=new(revised,reply,audioVersion,text,earlier.BackgroundStart,
+                Revisions:earlier.Reply==null?0:earlier.Revisions+1);
             return;
         }
-        var u=Questions.Segment(text,DateTimeOffset.Now,speech,demo,options.Scope);
-        bool answer=demo || Questions.ShouldAsk(u,Policy,speech);
+        // The whole background belongs to a single capture, permission
+        // scope, topic and question. Manual flush or restart has no gap.
+        bool same=InSameExchange(gapMs,demo);
+        int first=same && lastSpoken is {Line.IsQuestion:false} last &&
+            !PhraseTiming.StartsNewTopic(text)?last.BackgroundStart:speech.Count;
+        var u=Questions.Segment(text,DateTimeOffset.Now,speech,demo,options.Scope,first);
+        bool answer=demo || Questions.ShouldAsk(u,Policy,same?speech:[]);
         AddTranscript(u,false);
         var turn=answer ? Ask(u.Text,demo?"音频试用":"会议提问",u.Context,true,demo) : null;
-        lastSpoken=(!demo && Policy==AutoMode.Manual) || QuestionContinuation.IsFiller(text)
-            ? null : new(u,turn,audioVersion,text);
+        lastSpoken=QuestionContinuation.IsFiller(text)?null:new(u,turn,audioVersion,text,first);
     }
 
     private Turn ReviseAnswer(Turn previous, Utterance revised)

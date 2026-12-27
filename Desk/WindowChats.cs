@@ -27,6 +27,7 @@ public partial class MainWindow
         // Only turns present on disk at open time, never a permission on disk.
         internal readonly HashSet<Turn> Reopened=[];
         internal int? HistoryApiScope;
+        internal ReviewMemo? LastReview;
         internal string SaveError="";
         internal string Title => Name.Length>0 ? Name : "新聊天";
     }
@@ -166,16 +167,22 @@ public partial class MainWindow
         RememberCurrent();
         var turns=history.Where(t=>!t.Demo).ToArray();
         var saved=turns.Select(t=>new SavedTurn(t.Question,t.Source,t.Time,t.Demo,t.Remote,t.DirectOnly,t.Scope,
-            t.Topic,t.Answer,t.State,t.Reference,t.Revised,t.Direct,t.MissingFigure)).ToArray();
+            t.Topic,t.Answer,t.State,t.Reference,t.Revised,t.Direct,t.MissingFigure,t.Context.Length>0?t.Context:null)).ToArray();
+        // Each spoken line is stored in full. Avoid repeating a growing
+        // transcript in every line's convenience preview. The turned-in
+        // question retains its complete background separately.
+        var transcript=speech.Where(s=>!s.Demo).Select(s=>
+            s.Context.Length<=512?s:s with {Context=Questions.Limit(s.Context,511,true)}).ToArray();
         string title=currentChat.Name.Length==0 && !string.IsNullOrWhiteSpace(Input.Text)?"未发送的草稿":currentChat.Title;
         return new(currentChat.Id,title,DateTimeOffset.Now,options.Scene,Policy,options.Scope,
-            options.Project,speech.Where(s=>!s.Demo).ToArray(),saved,current==null?-1:Array.IndexOf(turns,current),Input.Text);
+            options.Project,transcript,saved,current==null?-1:Array.IndexOf(turns,current),Input.Text,
+            ModelAnalysis:options.ModelAnalysis);
     }
     private static Chat Restore(SavedChat saved)
     {
         // No live service, permission, queued requests or continuation state survives a restart.
         var result=new Chat { Id=saved.Id,Name=saved.Title,Saved=true,Named=true,Updated=saved.Updated,Mode=saved.Mode,
-            DiskRevision=saved.DiskRevision,Draft=saved.Draft,Settings=new Options(saved.Scene,saved.Project,Scope:saved.Scope+1) };
+            DiskRevision=saved.DiskRevision,Draft=saved.Draft,Settings=new Options(saved.Scene,saved.Project,Scope:saved.Scope+1,ModelAnalysis:saved.ModelAnalysis) };
         result.Speech.AddRange(saved.Speech);
         foreach(var t in saved.Turns)
         {
@@ -183,7 +190,7 @@ public partial class MainWindow
             // may seed local follow-ups. Transcripts keep their historical scope.
             int scope=t.Scope==saved.Scope && t.State=="已完成" && !t.Demo?result.Settings.Scope:t.Scope;
             var settings=new Options(t.Topic,Remote:t.Remote,Scope:scope);
-            var turn=new Turn(t.Question,t.Source,"",settings,t.Demo,t.DirectOnly)
+            var turn=new Turn(t.Question,t.Source,t.SpokenContext??"",settings,t.Demo,t.DirectOnly)
             {
                 Time=t.Time,Answer=t.Answer,Reference=t.Reference,State=t.State,Config=null,
                 Revised=t.Revised,Direct=t.Direct,MissingFigure=t.MissingFigure
@@ -217,7 +224,7 @@ public partial class MainWindow
         AllowRestored.IsChecked=SharesRestored;
         AllowRestored.IsEnabled=!chatBusy && !stealth;
         RestoredNote.Text=CanUseRestored?
-            $"启用后，后续提问可向 {new Uri(options.Endpoint).Authority} 发送本聊天的相关问答节选和要点。仅本次有效。":"";
+            $"启用后，后续提问可向 {new Uri(options.Endpoint).Authority} 发送相关发言、问答节选和要点，用于分析和回答。仅本次有效。":"";
     }
     private void ChangeRestoredAccess(object sender,RoutedEventArgs e)
     {
@@ -233,6 +240,7 @@ public partial class MainWindow
                 if(!enabled && SharesRestored)
                 {
                     options=options with {Scope=options.Scope+1};
+                    currentChat.LastReview=null;
                     lastSpoken=null;
                     TouchChat();
                 }

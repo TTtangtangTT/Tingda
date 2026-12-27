@@ -13,7 +13,7 @@ internal sealed class ListeningSession(bool demo, string? device, bool fastDemo 
     public event Action? Ready;
     public event Action<string,int?>? Interim;
     public event Action<bool>? WaitingChanged;
-    public event Action<string,int?>? Final;
+    public event Action<string,int?,bool>? Final;
     public event Action? Backlog;
     private readonly Channel<short[]> queue = Channel.CreateBounded<short[]>(
         new BoundedChannelOptions(320) { SingleReader = true, SingleWriter = false });
@@ -120,7 +120,7 @@ internal sealed class ListeningSession(bool demo, string? device, bool fastDemo 
             using var asr = new Transcriber(0);
             asr.Partial += s => { if (!abort) Interim?.Invoke(s,asr.DraftGapMs); };
             asr.WaitingChanged += waiting => { if (!abort) WaitingChanged?.Invoke(waiting); };
-            asr.Final += s => { if (!abort && !string.IsNullOrWhiteSpace(s)) Final?.Invoke(s.Trim(),asr.PreviousGapMs); };
+            asr.Final += s => { if (!abort && !string.IsNullOrWhiteSpace(s)) Final?.Invoke(s.Trim(),asr.PreviousGapMs,asr.ContinuesCut); };
             while (await queue.Reader.WaitToReadAsync().ConfigureAwait(false))
             {
                 if (stop.IsCancellationRequested) { source?.Stop(); program?.Stop(); }

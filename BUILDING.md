@@ -1,4 +1,4 @@
-# 听答 v1.6.0 构建与测试
+# 听答 v1.7.0 构建与测试
 
 只改 C# 或 XAML 时，准备好编译依赖就能生成程序并跑五组测试。需要实际转写、在本机生成回答或验证完整应用时，再准备运行文件。
 
@@ -40,7 +40,7 @@
 
 ## 3. 配合 Windows 运行包构建
 
-下载[听答 Windows x64 运行包](https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip)，解压到可写目录。链接指向最新版，复现旧版时请选与源码版本一致的运行包。把下面的 `$app` 改为直接包含 `听答 1.6.exe`、`speech/`、`brain/` 和 `licenses/` 的目录。
+下载[听答 Windows x64 运行包](https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip)，解压到可写目录。链接指向最新版，复现旧版时请选与源码版本一致的运行包。把下面的 `$app` 改为直接包含 `听答 1.7.exe`、`speech/`、`brain/` 和 `licenses/` 的目录。
 
 ```powershell
 $app = 'D:\听答'
@@ -51,7 +51,7 @@ $app = 'D:\听答'
 
 GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB 的 Qwen 回答模型需单独准备**。仅转写和使用外部接口回答时可跳过。
 
-要在本机回答或执行完整验证，请打开 **`$app` 里的「听答 1.6.exe」**，点击「获取模型」→「下载回答模型」。已有文件可点「选取已有文件」。听答先校验，再把文件放入当前程序旁的 `brain/`。若在构建前完成安装，上述构建会一并复制模型。若已安装在 `build/app`，可把 `$app` 改为该目录的绝对路径用于下一节的验证。
+要在本机回答或执行完整验证，请打开 **`$app` 里的「听答 1.7.exe」**，点击「获取模型」→「下载回答模型」。已有文件可点「选取已有文件」。听答先校验，再把文件放入当前程序旁的 `brain/`。若在构建前完成安装，上述构建会一并复制模型。若已安装在 `build/app`，可把 `$app` 改为该目录的绝对路径用于下一节的验证。
 
 ## 4. 完整离线验证
 
@@ -67,9 +67,9 @@ GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB �
 
 聊天和接口测试使用隔离目录、虚构项目和本机回环服务。测试覆盖输入防抖、快速退出恢复、存档冲突、临时聊天、删除、跨聊天隔离、历史记录筛选、改口纠正、上下文长度、资料授权和流式响应。测试程序不会读取实际的聊天目录或真实 API 密钥。
 
-验证长对话时，检查原聊天是否完整，以及本机是否按问题和剩余空间提取要点。在普通窗口点回答下方的「参考 N 轮」或「参考 N 轮要点」，核对本轮实际用到的历史片段。明细只在本次会话中可查。恢复存档后，听答按原记录和当前授权重新选取内容。
+验证长对话时，先核对原聊天和原始发言是否完整。在普通窗口点回答下方的蓝色「已提炼问题」「模型总结」或「核对原话」，在「本轮问题和上下文」中核对问题、条件、参考的前文和分析材料。结果不应混入其他聊天、项目或未授权的恢复记录。隐身模式不显示核对入口。重启后从原记录重新选取内容，不复用之前的分析缓存。
 
-用回环服务核对请求次数和正文。压缩本身不应另发摘要请求。若接口因上下文过长拒绝请求，听答应缩短历史并只重试一次。重试成功后，点参考轮数，核对两次请求各自携带的历史片段。若第二次未附带历史，入口应显示「历史已省略，查看重试」，点开后仍可核对首次请求的片段。
+用回环服务核对请求次数和正文。短问题且上下文足够时直接回答。启用「模型分析」后，长发言和较早的相关问答应合并为一次分析，分析与回答使用同一接口和模型。关闭开关时仍在本机筛选，跳过分析请求。接口兼容性重试另计。若接口因上下文过长拒绝回答请求，听答会缩短历史重试一次。
 
 无本地回答模型的测试以回环服务核对应用资料前的授权，以及合并整理概览和判断补查内容时的请求次数。测试还会检查模型切换、当前 Windows 账户加密读写、重启复用和删除配置。测试目录不支持创建符号链接时，日志会标明该项跳过。
 
@@ -79,11 +79,43 @@ GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB �
 - 检查重试是否只查询暂无出处或仅有内置参考的条目，并保留已获取的网页。
 - 检查问答是否只复用已有参考、网页数据是否混入项目实测结果，以及「仅依据资料回答」能否停止分析。
 
+### 单独验证问题提炼和模型总结
+
+在上面生成的验证版上，下面的 PowerShell 代码依次运行两组测试。两组都用合成输入，为各自的 `--verify` 进程指定单独的设置目录。测试只读本地资源，不需要真实密钥或会议音频。
+
+- `ECHODESK_SEMANTICLOCAL_ONLY=1` 使用本机 Qwen。测试把“如何保证重复通知不会导致订单重复扣款？”放在 1,205 字的门店收银介绍中间。检查 `local/verification.txt` 中提炼的问题和背景是否保留唯一交易流水号、只能用现有 MySQL、不能增加 Redis 等条件，再对照 `local/long-question.png` 核对回答。第二个样本隔了 85 道其他练习，再用较长的会议背景追问 YOLOv8。查看 `local/combined-vision.png`，应能答出瓶盖缺陷和最新的单帧耗时上限 40 毫秒。
+- `ECHODESK_SEMANTICAPI_ONLY=1` 使用本机回环服务模拟 API。检查短问题直答、关闭模型分析、合并处理长发言和早期记录、无效分析结果、换题、跨服务重试、认证与限流错误、停止与切换聊天，以及仅查原文时是否跳过模型请求。
+
+```powershell
+$exe = (Resolve-Path -LiteralPath 'build/check/听答.exe').Path
+$report = Join-Path (Split-Path -Parent $exe) ('semantic-' + [Guid]::NewGuid().ToString('N'))
+$oldPrefs = $env:ECHODESK_PREFS_DIR
+$oldLocal = $env:ECHODESK_SEMANTICLOCAL_ONLY
+$oldApi = $env:ECHODESK_SEMANTICAPI_ONLY
+try {
+    foreach ($mode in 'local','api') {
+        $folder = Join-Path $report $mode
+        $env:ECHODESK_PREFS_DIR = Join-Path $folder 'isolated-prefs'
+        $env:ECHODESK_SEMANTICLOCAL_ONLY = if ($mode -eq 'local') { '1' } else { '0' }
+        $env:ECHODESK_SEMANTICAPI_ONLY = if ($mode -eq 'api') { '1' } else { '0' }
+        $job = Start-Process -FilePath $exe -ArgumentList '--verify', ('"' + $folder + '"') -WindowStyle Hidden -PassThru -Wait
+        $log = Get-Content -LiteralPath (Join-Path $folder 'verification.txt') -Encoding UTF8 -ErrorAction Stop
+        $log
+        if ($job.ExitCode -ne 0 -or $log[-1] -ne 'PASS integration') { throw "Verification failed in $folder" }
+    }
+    $report
+} finally {
+    $env:ECHODESK_PREFS_DIR = $oldPrefs
+    $env:ECHODESK_SEMANTICLOCAL_ONLY = $oldLocal
+    $env:ECHODESK_SEMANTICAPI_ONLY = $oldApi
+}
+```
+
 ### 可选的跨进程续问验证
 
 完整验证生成 `build/check/听答.exe` 后，可以在本机用两个独立进程测试退出和恢复。测试使用临时目录内的合成问答、本机模型和当前 Windows 账户的加密存档。第一个进程完成四轮问答，期间从订单缓存转到联合索引，再回到缓存，把时间从 5 分钟更正为 20 秒，并留下一条未发送的草稿。第二个进程恢复草稿，发出第五问。查看最后的输出和 `resumed-answer.png`，核对回答是否沿用更正后的 20 秒和订单查询结果。程序检查历史引用情况，生成的文字需人工核对。
 
-要复现第 123 问的长对话示例，将下面代码中所有 `ECHODESK_SAVELOCAL_ONLY` 和 `ECHODESK_RESUMELOCAL_ONLY` 分别换成 `ECHODESK_SAVELONG_ONLY` 和 `ECHODESK_RESUMELONG_ONLY`，再完整运行一次。第一个进程写入 122 轮合成问答及一条草稿，另存一段有冲突的聊天。第二个进程恢复后只对第 123 问调用本地模型。检查 `long-answer.png` 和日志，确认回答结合了第 1 轮的订单查询结果和第 7 轮更正的 20 秒，未混入另一段聊天的访客头像。
+要复现第 123 问的长对话示例，将下面代码中所有 `ECHODESK_SAVELOCAL_ONLY` 和 `ECHODESK_RESUMELOCAL_ONLY` 分别换成 `ECHODESK_SAVELONG_ONLY` 和 `ECHODESK_RESUMELONG_ONLY`，再完整运行一次。第一个进程写入 122 轮合成问答及草稿，另存一段内容冲突的聊天。第二个进程恢复记录，提交第 123 问。查看 `long-answer.png` 和日志，核对「模型总结」是否包含第 1 轮的订单查询结果和第 7 轮更正的 20 秒，检查回答有没有混入另一段聊天的访客头像。
 
 ```powershell
 $exe = (Resolve-Path -LiteralPath 'build/check/听答.exe').Path
@@ -168,6 +200,6 @@ cmake --build .\build\native --config Release --target EchoBrain --parallel 6
 
 ### 文件校验与版本
 
-- `Desk/LocalBrain.cs` 在加载前校验 `brain/Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。v1.6.0 使用的文件为 2,497,281,120 字节，SHA-256 为 `3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597`。其他量化版本仅改名无法通过校验。
+- `Desk/LocalBrain.cs` 在加载前校验 `brain/Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。v1.7.0 使用的文件为 2,497,281,120 字节，SHA-256 为 `3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597`。其他量化版本仅改名无法通过校验。
 - `Desk/Transcriber.cs` 固定语音模型、词表和原生语音库的校验值。组件来源和许可见运行目录的 `speech/NOTICE.txt`、`brain/SOURCES.txt` 和 `licenses/`。
 - `Desk/ModelCatalog.cs` 按发布版 `EchoBrain.dll` 的大小和 SHA-256 检查文件。自编译的 DLL 可能与原版不同，此时「校验文件」或完整验证会报差异。需要复现发布版时，请使用原版 DLL。

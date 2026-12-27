@@ -119,7 +119,7 @@ public partial class MainWindow
             RestoreLayout();
         }
         StealthToggle.IsChecked=enable;
-        QuestionText.ToolTip=enable?null:current?.Question;
+        QuestionText.ToolTip=enable || current==null?null:Questions.Limit(current.Question,160);
         MiniLive.ToolTip=enable?null:MiniLive.Text;
         MiniStart.ToolTip=enable?null:"Ctrl+R  ·  "+SourceLabel;
         ToolTipService.SetIsEnabled(QuestionText,!enable);

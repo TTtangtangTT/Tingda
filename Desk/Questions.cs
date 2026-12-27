@@ -9,7 +9,7 @@ internal enum AutoMode { Questions, Each, Manual }
 internal sealed record Options(
     Scene Scene = Scene.Interview, ProjectLibrary? Project = null, bool Remote = false,
     string Endpoint = "", string Model = "", string Key = "", bool Detailed = false, int Scope = 0,
-    bool Stream = true, bool AllowProjectApi = false, bool Structured = false)
+    bool Stream = true, bool AllowProjectApi = false, bool Structured = false, bool ModelAnalysis = true)
 {
     // Installing an API key does not grant access to a project's documents.
     // This decision belongs to the open chat, and is never restored from disk.
@@ -53,14 +53,30 @@ internal static partial class Questions
     [GeneratedRegex(@"(?:^|[.!?。？！,，:：]\s*|\b(?:and|so|then|please)\s+)(?:what|why|when|how|where|which|who|whose|could|would|can|will|did|do|does|is|are|have|has|tell|walk|give|explain|describe|introduce|design|implement|compare|discuss|show|write|outline|summarize|define)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EnglishQuery();
 
+    // ASR may return the introduction, the actual request and a final
+    // constraint as one paragraph without punctuation. Prefer a concrete
+    // request over the introductory "我先介绍…" in that case.
+    [GeneratedRegex(@"(?:请问|我(?:还)?想问|我的问题是|我想请教|想听听[你您]|(?:麻烦|请)(?:你们?|您)?(?:再|先|分别|具体|详细|简要|简单|用|结合|基于|就|针对|根据|从)*(?:对比|比较|权衡|解释|说明|谈谈|选出|选择|设计|举例|分析|介绍|说说|讲讲|说一?下|给出|给个|评价|评估|描述|估算|阐述|讨论|回答|总结|推导|证明|写出|实现|演示|结合|基于|根据|针对)|[你您]们?(?:打算|准备|建议|会|能|可以|愿意|认为|觉得|希望|觉得应该|会优先|在这时|在这种情况下|打算怎么)?(?:该|要|应该|会|能|想)?(?:如何|怎么|怎样|为什么|能否|是否|选.{1,16}还是|选哪个|选哪种|怎么看|有何|有什么)|(?:[。！，：；,;!\n]|所以|那么|这种情况下|这时候|这个时候|基于以上条件)(?:那|现在|你们?|您|该|要|应该|具体|到底|又)*(?:如何|怎么|怎样|为什么|能否|可不可以|有没有|是否能).{2,})",RegexOptions.NonBacktracking)]
+    private static partial Regex EmbeddedRequest();
+    [GeneratedRegex(@"^(?:我(?:们)?(?:接下来|先|再|来|会|给[你您]|这边|简单|具体|大概|把问题)*(?:介绍|说明|说一?下|讲一?下|补充|解释|交代|描述)|(?:上次|之前|刚才|前面)?我们(?:主要|已经|刚才|先|之前|想|需要|正在)*(?:讨论了|讨论过|分析了|研究了|想解决的问题是|解决的问题是|考虑如何|考虑是否|评估是否)|(?:目前|当前|现在)?(?:还|仍|尚)?(?:没有|没|未)(?:决定|确定|确认|弄清|搞清)|背景(?:是|情况是)|先(?:说|讲|介绍|交代|补充)一?下(?:背景|情况|前提|场景))",RegexOptions.NonBacktracking)]
+    private static partial Regex Narration();
+    [GeneratedRegex(@"(?:这(?:些|个|部分)?|刚才(?:的)?|以上|前面(?:的)?)(?:都)?只是背景|(?:先|暂时)?(?:不用|不必|别|不要|不需要)(?:你|您)?回答(?:这个问题)?|(?:稍后|等下|待会儿?|一会儿?)(?:再)?请[你您]?回答|(?:这|那)不是我的问题",RegexOptions.NonBacktracking)]
+    private static partial Regex DeferredQuestion();
     public static bool IsQuestion(string text)
     {
+        // A quoted question can be followed by "这只是背景" and a real
+        // request in the same ASR result. Classify the part after the cue,
+        // preserving the whole utterance for the reader and transcript.
+        if(DeferredQuestion().Matches(text).LastOrDefault() is { } cue)
+            text=text[(cue.Index+cue.Length)..].TrimStart(' ','，',',','。','.','？','?','！','!');
         var key = Normalize(text);
         if (key.Length < 2 || Trivial().IsMatch(key)) return false;
-        if (Regex.IsMatch(key, "^(请|麻烦|麻烦你|请你|请您)?(稍等|稍候|等一下|打开摄像头|打开麦克风|开一下麦克风|打开视频|共享屏幕|开始共享|停止共享|关闭麦克风|保持安静|先别说话|听得见吗|能听到吗|能听见吗|看得到吗|看得见吗|可以听到吗|能看到我的屏幕吗|能看到屏幕吗|还有人吗|canyouhearme|canyouseemyscreen)")) return false;
+        if (Regex.IsMatch(key, @"^(?:请问|麻烦问一?下)?(?:大家|你们?|您)?(?:听得见|能听到|能听见|看得到|看得见|可以听到|能看到(?:我的)?屏幕|还有人)吗$")) return false;
+        if (EmbeddedRequest().IsMatch(text)) return true;
+        if (Regex.IsMatch(key, "^(请|麻烦|麻烦你|请你|请您)?(稍等|稍候|等一下|打开摄像头|打开麦克风|开一下麦克风|打开视频|共享屏幕|开始共享|停止共享|关闭麦克风|保持安静|先别说话|canyouhearme|canyouseemyscreen)")) return false;
         if (text.IndexOfAny(['?', '？']) >= 0) return true;
         if (key is "为什么" or "为何" or "然后呢" or "比如呢" or "还有呢" or "具体呢" or "举例" or "怎么说") return true;
-        if (key.StartsWith("我们先") || key.StartsWith("接下来我会") || key.StartsWith("我来介绍") ||
+        if (Narration().IsMatch(key) || key.StartsWith("我们先") || key.StartsWith("接下来我会") || key.StartsWith("我来介绍") ||
             key.StartsWith("我给你介绍") || key.StartsWith("我先介绍") || key.StartsWith("请稍等") ||
             key.StartsWith("我来解释") || key.StartsWith("我的回答") || key.StartsWith("我觉得") ||
             key.StartsWith("我们刚才讨论了") || key.StartsWith("我想说的是")) return false;
@@ -68,17 +84,33 @@ internal static partial class Questions
             Regex.IsMatch(key, "(你|您)(对.+(看法|理解|评价|了解)|能.{0,8}(谈|说|讲|描述|解释)|在.+(做了|负责)|当时是|熟悉.+吗|觉得.{1,14}(怎么样|好不好))|对.+有啥|有啥(问题|想法|区别|建议)|咋样|咋做|^(再|请|你)?(复盘|推导|分析下|举个|描述下|列一下)|的异同点?$");
     }
 
-    public static Utterance Segment(string text, DateTimeOffset now, IReadOnlyList<Utterance> log, bool demo, int scope=0)
+    public static Utterance Segment(string text, DateTimeOffset now, IReadOnlyList<Utterance> log, bool demo, int scope=0,
+        int? captureStart=null,int? before=null,bool containsQuestion=false)
     {
-        bool query = IsQuestion(text);
-        var context = new List<string>();
-        for (var i = log.Count - 1; i >= 0 && context.Count < 3; i--)
+        bool query = containsQuestion || IsQuestion(text);
+        if(PhraseTiming.StartsNewTopic(text))return new(now,text,query,"",demo,scope);
+        // Only attach the full lead-in when the question arrives. Repeating
+        // all prior text on each background line would grow quadratically.
+        int remaining=query?Math.Max(0,12_000-text.Length):260;
+        var context = new Stack<string>();
+        var next=now;
+        for (int i=(before??log.Count)-1;i>=(captureStart??0) && remaining>1;i--)
         {
             var p = log[i];
-            if (p.Demo != demo || p.Scope!=scope || p.IsQuestion || (now - p.When).TotalSeconds > 28) break;
-            if (!Trivial().IsMatch(Normalize(p.Text))) context.Insert(0, p.Text);
+            if (p.Demo!=demo || p.Scope!=scope || p.IsQuestion)break;
+            // Live capture has already checked every acoustic gap. Without
+            // that sample clock compare adjacent times, not total duration.
+            if(captureStart==null && (next-p.When).TotalSeconds is <0 or >30)break;
+            next=p.When;
+            if(!Trivial().IsMatch(Normalize(p.Text)))
+            {
+                var piece=p.Text.Length>remaining?Limit(p.Text,remaining-1,true):p.Text;
+                context.Push(piece);
+                remaining-=piece.Length+1;
+            }
+            if(PhraseTiming.StartsNewTopic(p.Text))break;
         }
-        return new(now, text, query, Limit(string.Join(" ", context), 260, true), demo,scope);
+        return new(now,text,query,string.Join("\n",context),demo,scope);
     }
 
     public static bool ShouldAsk(Utterance u, AutoMode mode, IEnumerable<Utterance> previous)
@@ -92,6 +124,7 @@ internal static partial class Questions
     public static string Limit(string text, int size, bool tail = false)
     {
         if (text.Length <= size) return text;
+        if (size <= 0) return "…";
         var cut = tail ? text.Length - size : size;
         if (char.IsLowSurrogate(text[cut])) cut += tail ? 1 : -1;
         return tail ? "…" + text[cut..] : text[..cut] + "…";
@@ -176,7 +209,8 @@ internal static partial class Questions
             sb.AppendLine("上一问：" + Limit(prior!.Question, 160));
             if (o.Project?.Strict!=true) sb.AppendLine("上一答（仅用于理解追问）：" + Limit(prior.Answer, 195));
         }
-        if (!string.IsNullOrWhiteSpace(context)) sb.AppendLine("刚才对方说：" + Limit(context, 240, true));
+        if (!string.IsNullOrWhiteSpace(context))
+            sb.AppendLine("相关发言和条件（仅供理解问题）：" + Limit(context, o.Remote?2200:800));
         int max = o.Remote ? 2800 : 720;
         question = question.Trim();
         if (question.Length > max) question = Limit(question, max / 2) + Limit(question, max / 2, true);

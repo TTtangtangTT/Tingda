@@ -149,6 +149,7 @@ public partial class MainWindow
             if(providerChanged || outboundChanged) consented=false;
             cfg=cfg with { Scope=options.Scope+1 };
             currentChat.HistoryApiScope=null;
+            currentChat.LastReview=null;
             if(newMaterials || options.Project?.Strict!=cfg.Project?.Strict)
                 currentChat.Reopened.Clear();
             if(newMaterials || outboundChanged || providerChanged || options.Project?.Strict!=cfg.Project?.Strict)
@@ -157,6 +158,15 @@ public partial class MainWindow
         // A combined review is the only automatic paid request for this
         // application of the materials, including when its output is invalid.
         if(skipAuto || researchChanged && research!.IncludesOverview) currentChat.AutoAttempted=true;
+        if(cfg.ModelAnalysis!=options.ModelAnalysis)
+        {
+            currentChat.LastReview=null;
+            if(!cfg.ModelAnalysis)
+            {
+                DropPending();
+                if(active?.State=="正在生成" && active.Answer.Length==0)generation?.Cancel();
+            }
+        }
         if(cfg!=options) lastSpoken=null;
         options=cfg;
         if(researchChanged)
