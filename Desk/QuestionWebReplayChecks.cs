@@ -23,7 +23,7 @@ public partial class MainWindow
             ResetSession();
             var blocked=new SearchStub {Delayed="数据库索引"};
             publicSearch=blocked;
-            ApplySettings(options with { QuestionWeb=enabled },skipAuto:true);
+            ApplySettings(options with { QuestionWeb=enabled,SmartTerms=enabled },skipAuto:true);
             var run=session=new ListeningSession(true,null){ExamplePauseMs=gap,RealTimeTail=true};
             running=true;
             ++audioVersion;

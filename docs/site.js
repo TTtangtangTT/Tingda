@@ -133,7 +133,7 @@
         event.preventDefault();
         const image = dialog.querySelector("img");
         image.src = link.href;
-        image.alt = link === preview ? shot.alt : link.dataset.name;
+        image.alt = link === preview ? shot.alt : link.dataset.alt || link.dataset.name;
         query("#photo-title").textContent = link.dataset.name;
         dialog.showModal();
       });

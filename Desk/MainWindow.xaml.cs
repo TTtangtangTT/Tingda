@@ -436,6 +436,8 @@ public partial class MainWindow : Window
                 QuestionSearchTerms.IsUncertain(active.Answer))job.Uncertain.TrySetResult(true);
             if (arriving==active && active.Readable) ShowTurn(active);
             else if (current == active) UpdateAnswer();
+            if(check is {} lookup && lookup.Turn==active && active.Remote &&
+                active.Answer.Length>0 && (current==active || active.Readable))lookup.Ready.TrySetResult();
         }
     }
     private void SetLevel(int n)

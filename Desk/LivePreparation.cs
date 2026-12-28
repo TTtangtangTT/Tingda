@@ -92,6 +92,8 @@ public partial class MainWindow
             return;
         }
         var cfg=AnswerOptions(demo);
+        // Give new speech the local decoder immediately, before finalization.
+        check?.LocalPicker?.Cancel();
         if(!cfg.ModelAnalysis || cfg.Project?.Strict==true || !cfg.Remote && !LocalBrain.Installed)
         {
             CancelLive();

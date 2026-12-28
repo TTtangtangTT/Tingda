@@ -66,6 +66,11 @@ internal static class OnlineAnswer
     internal static Task SummarizeAsync(Options cfg, Prompt prompt, Action<string> delta, CancellationToken ct) =>
         RunAsync(Client, cfg, prompt, delta, ct, summary:true);
 
+    // The opt-in promises no more than one extraction POST. Parameter
+    // negotiation and shorter-prompt retries remain available for answers.
+    internal static Task SelectTermsAsync(Options cfg,Prompt prompt,Action<string> delta,CancellationToken ct) =>
+        RunAsync(Client,cfg,prompt,null,delta,ct,256,singleAttempt:true);
+
     public static Task AnswerAsync(Options o, Prompt prompt, Action<string> delta, CancellationToken ct, int? maxTokens=null) =>
         RunAsync(Client, o, prompt, delta, ct, maxTokens);
 
@@ -79,7 +84,7 @@ internal static class OnlineAnswer
         RunAsync(client, o, prompt, null, delta, ct, maxTokens, summary);
 
     internal static async Task<bool> RunAsync(HttpClient client, Options o, Prompt? prompt, Prompt? shorter, Action<string> delta,
-        CancellationToken ct, int? maxTokens=null, bool summary=false)
+        CancellationToken ct, int? maxTokens=null, bool summary=false, bool singleAttempt=false)
     {
         if (!o.Remote) throw new InvalidOperationException("外部接口未开启。");
         if (prompt == null) o = o with { Project=null };
@@ -138,7 +143,7 @@ internal static class OnlineAnswer
                     ? await ReadErrorAsync(res.Content,token).ConfigureAwait(false) : default;
                 token.ThrowIfCancellationRequested();
                 // Context and parameter corrections share one retry and the original deadline.
-                if (attempt == 0 && status is 400 or 413 or 422 && error.CanShorten &&
+                if (!singleAttempt && attempt == 0 && status is 400 or 413 or 422 && error.CanShorten &&
                     shorter != null && !string.IsNullOrWhiteSpace(shorter.User) && !string.IsNullOrWhiteSpace(shorter.System) &&
                     shorter.User.Length + shorter.System.Length < prompt.User.Length + prompt.System.Length)
                 {
@@ -146,7 +151,7 @@ internal static class OnlineAnswer
                     usedShorter = true;
                     continue;
                 }
-                if (attempt == 0 && status is 400 or 422 && Adjust(payload,error)) continue;
+                if (!singleAttempt && attempt == 0 && status is 400 or 422 && Adjust(payload,error)) continue;
                 throw Failure(status,error.Kind,deepSeek);
             }
         }

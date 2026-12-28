@@ -118,7 +118,7 @@ public partial class MainWindow
                 // and commitment. Keep that draft's web snapshot, including an
                 // empty one. The late page is eligible for the supplement.
                 var priorPages=read is { Prediction:not null,PublicPages:{} snapshot }?snapshot:
-                    currentChat.PublicPages.ForQuestion(focus.Question,memory?.Lookup,prompt);
+                    currentChat.PublicPages.ForQuestion(focus.Question,memory?.Lookup,prompt,config.SmartTerms && options.SmartTerms);
                 if(read!=null)read.PublicPages=priorPages;
                 if(priorPages.Length>0)
                     pages=pages.Concat(priorPages).OrderBy(p=>p.Local).DistinctBy(p=>p.Term).Take(2).ToArray();

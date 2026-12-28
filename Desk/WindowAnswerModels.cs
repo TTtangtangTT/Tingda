@@ -175,6 +175,7 @@ public partial class MainWindow
                 "从下一问开始，会发送问题、"+(material!=null?"相关原文片段、":"")+"必要的转写、本聊天的相关问答节选和要点。服务商可能收费或留存文字。"+
                 (options.ModelAnalysis?"实时收听仅发送定稿。手动提问可另发相关片段分析，可能增加费用。":"")+
                 (currentChat.Reading.Enabled || options.QuestionWeb?"相关网页摘录或内置说明也会随问题一起发送。":"")+
+                (options.SmartTerms?"已启用智能提词，遇到新术语时会将问题片段发给该 API，每题最多增加一次可能收费的请求。":"")+
                 "\n\n本次切换不会重发已有问题，也不会重新整理项目概览。";
             if(!authorize(message)) return false;
         }

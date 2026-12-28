@@ -126,6 +126,7 @@ public partial class MainWindow
         CancelLive();
         cfg=RememberAnswerService(cfg);
         if(cfg.Project?.Strict==true) cfg=cfg with {QuestionWeb=false};
+        if(!cfg.QuestionWeb)cfg=cfg with {SmartTerms=false};
         if(cfg.Project==null || cfg.Project.Strict || !cfg.Remote) cfg=cfg with { AllowProjectApi=false };
         bool providerChanged=options.Remote!=cfg.Remote || options.Remote &&
             (options.Endpoint!=cfg.Endpoint || options.Key!=cfg.Key || options.Model!=cfg.Model);
@@ -143,7 +144,7 @@ public partial class MainWindow
         bool replaced=!ReferenceEquals(options.Project,cfg.Project);
         bool newMaterials=!ReferenceEquals(options.Project?.Topics,cfg.Project?.Topics);
         bool researchChanged=research!=null && !ReferenceEquals(research,currentChat.Reading);
-        bool webChanged=cfg.QuestionWeb!=options.QuestionWeb;
+        bool webChanged=cfg.QuestionWeb!=options.QuestionWeb || cfg.SmartTerms!=options.SmartTerms;
         if(webChanged || providerChanged || outboundChanged || replaced || researchChanged)
             InvalidateLookup(true);
         if(webChanged)

@@ -40,8 +40,9 @@ public partial class Preferences : Window
         ModelAnalysis.Unchecked+=(_,_)=>RefreshPrivacy();
         QuestionWeb.IsEnabled=current.Project?.Strict!=true;
         QuestionWeb.IsChecked=QuestionWeb.IsEnabled && current.QuestionWeb;
+        SmartTerms.IsChecked=QuestionWeb.IsChecked==true && current.SmartTerms;
         QuestionWeb.Checked+=(_,_)=>RefreshPrivacy();
-        QuestionWeb.Unchecked+=(_,_)=>RefreshPrivacy();
+        QuestionWeb.Unchecked+=(_,_)=>{SmartTerms.IsChecked=false;RefreshPrivacy();};
         RefreshModelTip();
         FlashPreset.Content=OnlineAnswer.DeepSeekFlash;
         ProPreset.Content=OnlineAnswer.DeepSeekPro;
@@ -146,9 +147,11 @@ public partial class Preferences : Window
     {
         var project=Result.Project;
         bool search=project?.Strict!=true && QuestionWeb.IsChecked==true;
+        SmartTermsRow.Visibility=search?Visibility.Visible:Visibility.Collapsed;
+        SmartTerms.IsEnabled=search && QuestionWeb.IsEnabled;
         QuestionWebHint.Text=project?.Strict==true?"仅依据资料回答时不联网。":
-            search?"仅本聊天。定稿后查公开术语，网站可见术语和 IP。":
-            "需要时边答边查。网站可见公开术语和 IP。";
+            search?"仅本聊天。每题最多查两个词，网站可见检索词和 IP。":
+            "默认只查预设技术词，网站可见检索词和 IP。";
         AnalysisHint.Text=project?.Strict==true?"仅依据资料回答时，暂停模型分析。":
             ModelAnalysis.IsChecked!=true?"从原话和历史问答中筛选相关片段。":
             Provider.SelectedIndex==1?"本机预读，定稿后发送。手动提问可能多一次付费请求。":
@@ -170,8 +173,9 @@ public partial class Preferences : Window
     private Options? Config()
     {
         bool online=Provider.SelectedIndex==1;
+        bool search=Result.Project?.Strict!=true && QuestionWeb.IsChecked==true;
         var c=Result with {
-            QuestionWeb=Result.Project?.Strict!=true && QuestionWeb.IsChecked==true,
+            QuestionWeb=search, SmartTerms=search && SmartTerms.IsChecked==true,
             ModelAnalysis=ModelAnalysis.IsChecked==true,Remote=online,Detailed=Length.SelectedIndex==1,Stream=Stream.IsChecked==true,
             Endpoint=OnlineAnswer.NormalizeEndpoint(Url.Text),Model=Model.Text.Trim(),Key=online?KeyBox.Password.Trim():"",
             AllowProjectApi=online && Result.Project is {Strict:false} && AllowProjectApi.IsChecked==true
@@ -212,6 +216,7 @@ public partial class Preferences : Window
         ModelAnalysis.IsEnabled=!testing && Result.Project?.Strict!=true;
         QuestionWeb.IsEnabled=!testing && Result.Project?.Strict!=true;
         AllowProjectApi.IsEnabled=!testing && Result.Project is {Strict:false};
+        RefreshPrivacy();
     }
     internal bool PrepareResult()
     {

@@ -73,6 +73,21 @@ internal sealed partial class PublicSearch
     private static bool IsModelName(string word) =>
         Regex.IsMatch(word,"[a-z][A-Z]|[a-zA-Z][0-9]|[A-Z]{2,}[a-z]|[a-zA-Z]-[A-Z]",RegexOptions.CultureInvariant);
 
+    private static bool Unlisted(string term) => !PublicTerms.IsCanonical(term) &&
+        EnglishTerm(term)==term && !Docs.ContainsKey(term) && ConceptSource.For(term)==null;
+
+    // An unrelated title can rank first even if the technical article is
+    // available. A passing reference to software in a film is not a definition.
+    private static bool OtherMeaning(string title,string intro)
+    {
+        const RegexOptions options=RegexOptions.CultureInvariant|RegexOptions.IgnoreCase;
+        const string other=@"(?:songs?|albums?|films?|singers?|actors?|footballers?|venomous snakes?|snakes?|species|genus|fictional characters?)\b";
+        const string chinese="(?:歌曲|单曲|专辑|电影|电视剧|歌手|演员|足球运动员|毒蛇|蛇属|物种)";
+        return Regex.IsMatch(title,@"[(（]\s*(?:"+other+"|"+chinese+")",options) ||
+            Regex.IsMatch(intro.AsSpan(0,Math.Min(intro.Length,124)),
+                @"\b(?:is|was|are|were)\s+(?:[\p{L}-]+\s+){0,4}"+other+@"|是[^，。；]{0,18}"+chinese,options);
+    }
+
     private static XElement PaperFeed(string text)
     {
         using var input=new StringReader(text);
@@ -142,14 +157,17 @@ internal sealed partial class PublicSearch
 
     private sealed class PapersForTerm(string term,string lookup)
     {
+        private readonly bool unlisted=Unlisted(term);
         private readonly Regex name=new(@"(?<![a-z0-9_])(?<![a-z0-9]-)"+Regex.Escape(lookup).Replace(@"\ ","[ -]")+
             @"(?![a-z0-9_]|-[a-z0-9]|\.\d)",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
         internal WebPage? Page {get; private set;}
         private int best;
+        private string? primaryTitle;
+        private bool ambiguous;
 
         internal void Consider(string site,string url,string heading,string body)
         {
-            if(heading.Length>500 || body.Length>12000)return;
+            if(ambiguous || heading.Length>500 || body.Length>12000)return;
             string title=Clean(heading,160);
             var named=name.Match(title);
             if(!named.Success || Regex.IsMatch(title,@"\b(?:retracted|retraction|withdrawn|erratum|correction to)\b|撤稿",
@@ -161,10 +179,14 @@ internal sealed partial class PublicSearch
             body=Regex.Replace(body,@"(?:https?://|www\.)\S+"," ",RegexOptions.IgnoreCase);
             body=Clean(body,12000);
             int minimum=Regex.IsMatch(body,@"[\u4e00-\u9fff]")?28:55;
-            if(body.Length<minimum)return;
+            if(body.Length<minimum || unlisted && OtherMeaning(title,body))return;
             var hit=name.Match(body);
             var tail=title[(named.Index+named.Length)..].TrimStart();
-            bool head=named.Index==0 && (tail.Length==0 || tail[0] is ':' or '：' or '—' or '–');
+            // Both "Full Name (ABC): ..." and "Full Name (ABC)" can be
+            // primary matches. In the latter case require evidence in the body.
+            bool head=named.Index==0 && (tail.Length==0 || tail[0] is ':' or '：' or '—' or '–' ||
+                unlisted && Regex.IsMatch(tail,@"^[(（][A-Z][a-zA-Z0-9-]{1,14}[)）](?:$|\s*[:：—–])"));
+            bool expanded=unlisted && named.Index>1 && (title[named.Index-1] is '(' or '（') && (tail is ")" or "）");
             if(!hit.Success && !head)return;
 
             int focus=hit.Index;
@@ -183,8 +205,10 @@ internal sealed partial class PublicSearch
                 var before=body.AsSpan(Math.Max(0,m.Index-65),Math.Min(65,m.Index));
                 var after=body.AsSpan(m.Index+m.Length);
                 if(Regex.IsMatch(before,@"(?:\b(?:introduce|present|propose|describe|develop|called|named)\b|提出|引入).{0,45}$",
-                       RegexOptions.IgnoreCase|RegexOptions.CultureInvariant) ||
-                   Regex.IsMatch(after,@"^\s*(?:(?:is|are|uses|combines|leverages|enables|allows)\b|,\s*(?:a|an|the)\b|是|采用|通过|能将)",
+                       RegexOptions.IgnoreCase|RegexOptions.CultureInvariant) &&
+                    (!unlisted || !Regex.IsMatch(before,@"\b(?:using|based on|with|via)\b|采用|使用|基于",
+                       RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)) ||
+                   Regex.IsMatch(after,@"^\s*(?:[(（][A-Za-z][a-z0-9-]{1,12}(?:,[^()]{1,36})?[)）]\s*)?(?:(?:is|are|uses|combines|leverages|enables|allows)\b|,\s*(?:a|an|the)\b|是|采用|通过|能将)",
                        RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))
                 {
                     defines=true;
@@ -192,9 +216,23 @@ internal sealed partial class PublicSearch
                     break;
                 }
             }
-            if(!head && !defines)return;
-            int score=(head?20:0)+(defines?12:0)+(named.Index==0?4:0)+(hit.Success?3:0);
+            if(!head && !defines && !expanded)return;
+            // Distinct papers can both introduce "Name: ..." for unrelated
+            // technologies. The question was not sent, so dates and ranking
+            // cannot disambiguate them. Let the next provider try instead.
+            if(unlisted && head)
+            {
+                primaryTitle??=title;
+                if(!primaryTitle.Equals(title,StringComparison.OrdinalIgnoreCase))
+                {
+                    ambiguous=true;
+                    Page=null;
+                    return;
+                }
+            }
+            int score=(head?20:expanded?16:0)+(defines?12:0)+(named.Index==0?4:0)+(hit.Success?3:0);
             if(score<=best)return;
+            if(expanded)focus=hit.Index;
             int start=focus<230?0:body.LastIndexOfAny(['.','!','?','。','！','？'],focus)+1;
             if(focus-start>220)
             {

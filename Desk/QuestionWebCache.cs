@@ -1,7 +1,6 @@
 namespace EchoDesk;
 
-// The permission and these pages live only in the open chat. The question,
-// model response and credentials are never keys or parameters of a web request.
+// Only the approved topic is a cache key. No grant survives an archive restore.
 internal sealed class QuestionWebCache
 {
     private sealed record Entry(WebPage? Page,long Until);
@@ -36,9 +35,10 @@ internal sealed class QuestionWebCache
         return true;
     }
 
-    internal void Put(string term,WebPage? page)
+    internal void Put(string term,WebPage? page,SmartTermPlan? grant=null)
     {
-        if(!QuestionSearchTerms.IsAllowed(term) || page!=null && !Usable(page,term))return;
+        if((!QuestionSearchTerms.IsAllowed(term) && grant?.Allows(term)!=true) ||
+            page!=null && !Usable(page,term))return;
         if(entries.Count>=Limit && !entries.ContainsKey(term))
             entries.Remove(entries.MinBy(x=>x.Value.Until).Key);
         // A temporary failure must neither cause a request storm nor mask a
@@ -55,15 +55,30 @@ internal sealed class QuestionWebCache
 
     // This synchronous read never starts a request. A pronoun can reuse a
     // previously confirmed topic but cannot send any historical words online.
-    internal WebPage[] ForQuestion(string q,Prior? prior,Prompt prompt)
+    internal string[] NewMatches(string q)
+    {
+        if(entries.Count==0 || !QuestionSearchTerms.Eligible(q) || q.Length>1800)return [];
+        string focus=QuestionSearchTerms.Focus(q,default);
+        return entries.Keys.ToArray().Where(t=>!QuestionSearchTerms.IsAllowed(t) &&
+            SmartTermPlan.Mentions(focus,t) && TryGet(t,out _)).Take(2).ToArray();
+    }
+
+    internal WebPage[] ForQuestion(string q,Prior? prior,Prompt prompt,bool smart=false)
     {
         if(entries.Count==0 || prompt.NoEvidence || prompt.Direct.Length!=0 ||
             ChatResearch.Personal(q) || q.Length>1800)return [];
-        var terms=QuestionSearchTerms.Select(q);
+        string[] Match(string text)
+        {
+            var known=QuestionSearchTerms.Select(text);
+            if(!smart)return known;
+            var added=NewMatches(text);
+            return added.Length==0?known:known.Take(1).Concat(added).Take(2).ToArray();
+        }
+        var terms=Match(q);
         if(terms.Length==0 && prior!=null && prior.Question.Length<=1800 &&
             (Questions.Elliptic(q) || q.StartsWith("它") || q.StartsWith("那它") ||
              q.StartsWith("这种方法") || q.StartsWith("这个算法")))
-            terms=QuestionSearchTerms.Select(prior.Question);
+            terms=Match(prior.Question);
         var pages=new List<WebPage>(2);
         foreach(string term in terms)
             if(TryGet(term,out var page) && page!=null)pages.Add(page);

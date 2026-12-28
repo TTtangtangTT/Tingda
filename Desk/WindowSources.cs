@@ -179,7 +179,9 @@ public partial class MainWindow
                     (AppPicker.Selected!.Group.Browser ? "同一浏览器的其他标签页也可能被收听。" : "") :
                 "将收听所选播放设备的全部声音，包括其他应用。") + "不会打开麦克风，也不会保存录音。\n\n" +
                 (options.UsesApi ? "已开启外部接口，问题、相关转写、资料和本聊天的相关问答节选和要点会发送给所选服务。临时转写留在本机。定稿后才发送，合并补充会重新请求，可能产生费用。\n\n" : "") +
-                (options.QuestionWeb?"问答联网已开启。提问定稿后可能查询公开技术术语，网站会看到术语或页面和 IP。\n\n":"")+
+                (options.SmartTerms?"智能提词已开启。模型可从定稿中选择新技术词，检索网站可见术语和 IP，可能误传内部名称。"+
+                    (options.UsesApi?"提词每题最多额外请求一次 API，可能计费。":"")+"\n\n":
+                    options.QuestionWeb?"问答联网已开启。提问定稿后可能查询公开技术术语，网站会看到术语或页面和 IP。\n\n":"")+
                 "请确认参与者知情同意，且活动规则允许使用辅助工具。";
             if (!await ConfirmListening(detail) || closing || protectionLost || privateStart!=stealth || startChat!=currentChat || startScope!=options.Scope) return;
             consented = true;

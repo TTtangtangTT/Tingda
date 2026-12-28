@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f9ff">
-  <meta name="description" content="听答是一款 Windows 面试与答辩助手。在本机实时转写会议提问，结合项目资料和前文给出参考回答。可选问答联网，边答边查技术资料。仅限非商业使用。">
+  <meta name="description" content="听答是一款 Windows 面试与答辩助手。在本机实时转写会议提问，结合项目资料和前文给出参考回答。开启智能提词，可从问题中选出新技术词并查阅公开资料。仅限非商业使用。">
   <meta name="referrer" content="no-referrer">
   <meta property="og:title" content="听答 · 面试与答辩助手">
   <meta property="og:description" content="把提问转成文字，结合自己的项目资料回答。遇到新术语，可在回答时查阅公开资料。">
@@ -48,9 +48,9 @@
       <div class="ribbon" aria-hidden="true"></div>
       <div class="wrap lead">
         <div class="intro">
-          <p class="platform"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#window"/></svg> Windows 桌面版<span></span>v1.9.0</p>
+          <p class="platform"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#window"/></svg> Windows 桌面版<span></span>v1.10.0</p>
           <h1 id="headline">面试与答辩助手</h1>
-          <p class="summary">听答在本机转写，边听边查找<span>项目资料</span>。遇到新术语，还可以一边回答，一边查阅公开资料。</p>
+          <p class="summary">听答在本机转写，边听边查找<span>项目资料</span>。遇到陌生技术，可让模型从提问中选词，自动查阅公开资料。</p>
           <div class="actions">
             <a class="button primary" href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#download"/></svg>下载 Windows 版</a>
             <a class="button secondary" href="Tingda-Guide.pdf"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24"><use href="#book"/></svg>使用指南</a>
@@ -115,11 +115,11 @@
         <ol>
           <li><span>1</span>
             <h3>解压 Windows 版</h3>
-            <p>把<a href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip">下载包</a>完整解压到可写目录，打开「听答 1.9.exe」。请保留旁边的三个文件夹。若提示缺少运行环境，请安装 <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0">.NET 10 桌面运行时 x64</a>。</p>
+            <p>把<a href="https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip">下载包</a>完整解压到可写目录，打开「听答 1.10.exe」。请保留旁边的三个文件夹。若提示缺少运行环境，请安装 <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0">.NET 10 桌面运行时 x64</a>。</p>
           </li>
           <li><span>2</span>
             <h3>选择回答方式</h3>
-            <p>转写和查原文可以直接用。点<a class="open-image" data-name="获取本地回答模型" href="assets/setup.png">「获取模型」</a>下载约 2.50 GB 的本地模型或选取已有文件。也可点齿轮，在<a class="open-image" data-name="模型设置 · 选择模型与问答联网" href="assets/settings.png">「模型设置」</a>中接入自己的 API。需要边答边查时，勾选「问答联网」并应用。</p>
+            <p>转写和查原文可以直接用。点<a class="open-image" data-name="获取本地回答模型" href="assets/setup.png">「获取模型」</a>下载约 2.50 GB 的本地模型或选取已有文件。也可点齿轮，在<a class="open-image" data-name="模型设置 · 问答联网与智能提词" data-alt="模型设置中勾选问答联网后，可再勾选智能提词" href="assets/settings.png">「模型设置」</a>中接入自己的 API。需要查新技术时，勾选「问答联网」和「智能提词」并应用。</p>
           </li>
           <li><span>3</span>
             <h3>点「试听示例」</h3>
@@ -139,10 +139,11 @@
       <div class="aside"><h2>常见问题</h2></div>
       <div class="answers">
         <details>
-          <summary>问到资料外的技术问题，能边答边查吗？</summary>
-          <p>可以。点齿轮，在「模型设置」里勾选「问答联网」并应用。没导入项目也能用。比如对方问“ByteTrack 为什么能减少目标跟丢？”，听答可以自动查 ByteTrack。<a class="open-image" data-name="问答联网 · 回答下方的网页补充" href="assets/question-web.png">查看问答联网示例</a>。</p>
-          <p>语音问题定稿或手动提交后，听答先看已有参考。资料没有解释原理、模型表示不确定时，会尝试补查。每题最多查 2 个预设的公开术语，可能漏掉生僻词。临时转写、试听示例和「仅转写」时听到的语音不会触发查询。</p>
-          <p>本地模型可先读内置的简短说明。回答不等网页，补查不会多发一次模型请求。模型用到的资料可点「来源」查看。晚到的「网页补充」显示在原答下方，点开可核对出处，追问时也能用。点「回答」旁的地球图标可随时关闭问答联网。</p>
+          <summary>问到词表里没有的新技术，能自动查吗？</summary>
+          <p>可以。点齿轮，在「模型设置」中勾选「问答联网」，再勾「智能提词」并应用。比如对方问“FlashInfer 的推理加速原理是什么？”，当前模型可以选出 FlashInfer。<a class="open-image" data-name="智能提词 · FlashInfer 推理加速" data-alt="FlashInfer 推理加速问题的原回答和下方独立显示的网页补充" href="assets/question-web.png">查看网页补充示例</a>。</p>
+          <p>只开「问答联网」时，语音定稿或手动提交后即可按需查预设的公开术语，无需另调模型。加开「智能提词」后，模型还能从问题原句中选出新词。听答先在本机检查名称格式和隐私风险，再向指定站点查询。每题合计最多查 2 个词，也可能漏查。</p>
+          <p>本地模型答完后在空闲时提取新词，下一题优先。使用 API 时，回答开始显示后才会提词，非流式接口要等回答返回。每题最多向当前 API 另发一次问题片段，可能收费。</p>
+          <p>回答不等网页。点「来源」查看回答引用的资料。晚到的「网页补充」单独显示在原答下方，点开可核对出处，追问时可复用。点「回答」旁的地球图标可关闭问答联网。</p>
         </details>
         <details>
           <summary>资料里只提到 YOLOv8，怎样查它的原理？</summary>
@@ -152,10 +153,10 @@
           <p>点「应用资料」后，试着问“YOLOv8 的检测头有什么特点？”，看看<a class="open-image" data-name="YOLOv8 检测头 · 本地模型结合公开资料回答" href="assets/web-answer.png">本地模型的实际回答</a>。只开「联网分析」时，提问和追问只用已有参考。点「来源」可查看引用。个人分工和实测结果仍以原文为准。</p>
         </details>
         <details>
-          <summary>两个联网开关有什么区别？检索网站能看到什么？</summary>
-          <p>「模型设置」里的「问答联网」在提问时查，「项目资料」里的「联网分析」提前查文档中的术语。后者在点「应用资料」前就可能开始。两个开关只对当前聊天生效，默认关闭，可分别取消勾选并应用。</p>
+          <summary>问答联网和资料联网分析有什么区别？网站能看到什么？</summary>
+          <p>「模型设置」里的「问答联网」在提问时查，「项目资料」里的「联网分析」提前查文档中的术语。后者在点「应用资料」前就可能开始。这两项和「智能提词」都默认关闭，仅对当前聊天生效。临时转写、试听示例和「仅转写」时听到的语音不会触发问答检索。</p>
           <p>Ultralytics、arXiv、维基百科和 Crossref 可看到所查术语或对应页面，以及你的 IP 地址。听答不会向这些检索站点发送文件、文件名、上下文段落、录音、整句问题或 API 密钥。使用外部模型处理资料需要单独授权。</p>
-          <p>术语可能透露讨论方向，分析项目资料时也可能把内部名称误当成公开术语。涉及保密内容时请保持关闭。网页缓存、单独显示的补充和联网开关不写入存档。已用于生成回答的引用会保留。</p>
+          <p>术语可能透露讨论方向。智能提词和资料分析都可能把内部名称误当成公开术语。涉及保密内容时请保持关闭。网页缓存、单独显示的补充和联网开关不写入存档。已用于生成回答的引用会保留。</p>
         </details>
         <details>
           <summary>“整理概览”会读完整份资料吗？需要等它完成吗？</summary>
@@ -170,6 +171,7 @@
         <details>
           <summary>声音和我的资料会发到哪里？</summary>
           <p>听答在本机转写电脑播放的声音，不开麦克风，不保存录音。使用 API 自动回答时，临时转写留在本机，定稿后再发一次回答请求。服务商会收到问题，也可能收到相关转写、历史节选、总结和已授权的原文或网页片段。若已提交的问题又合并了补充条件，听答会重新请求回答。</p>
+          <p>开启「智能提词」后，每题最多额外发一次简短的问题片段，不附项目文件、历史问答或前后转写。提词不改变回答本身的资料授权范围。</p>
           <p>手动提问时，若开启「模型分析」，听答可能先把较早的相关问答和长发言原话或片段发给同一 API。提炼问题和总结前文合并处理，最多增加一次分析，接口兼容性重试另计。服务商可能收费或留存文字。</p>
           <p>如果分析遇到认证失败、权限不足或限流，听答会停下并提示。若 API 因上下文过长拒绝回答请求，听答会缩短历史重试一次，可能产生额外费用。成功后点回答下方的蓝色状态，可核对两次请求携带的历史片段。</p>
           <p>勾选「允许 API 使用当前资料」后，听答可发送重点段落整理概览，提问时发送相关原文。若无本地模型且开启了「联网分析」，点「应用资料」后还会发送候选概念和重点片段，需要整理概览时在同一次请求中完成。「用 API 整理」只授权单次请求。</p>
@@ -191,7 +193,7 @@
         </details>
         <details>
           <summary>聊天保存在哪里？可以临时使用吗？</summary>
-          <p>「自动保存」默认开启。听答用当前 Windows 账户在本机加密保存已应用的资料和概览、正式转写、问答及输入框草稿。临时转写和提前起草的回答不写入存档。同一账户可继续使用旧版存档。重启后默认在本机继续上次聊天，收听、问答联网、联网分析和 API 授权需重新开启。</p>
+          <p>「自动保存」默认开启。听答用当前 Windows 账户在本机加密保存已应用的资料和概览、正式转写、问答及输入框草稿。临时转写和提前起草的回答不写入存档。同一账户可继续使用旧版存档。重启后默认在本机继续上次聊天，收听、问答联网、智能提词、联网分析和 API 授权需重新开启。</p>
           <p>恢复的问答默认不发给 API。需要接续时，先停止收听，等本轮回答完成，再点顶部的聊天名称，核对服务地址，勾选「允许 API 参考恢复的问答」。以后提问时可能会发送较早的问答供分析或回答。更换资料、切换回答服务或重启后需重新授权。</p>
           <p>临时使用时，点顶部的聊天名称，关闭「自动保存」，再按 Ctrl + N 新建聊天。听答在内存中处理，不自动写入聊天文件。选用 API 时仍会按授权发送相关内容。按 Ctrl + S 可手动保存。已有存档会保留，可在聊天列表中打开、改名或删除。</p>
         </details>
@@ -211,7 +213,8 @@
         <details>
           <summary>能只收听腾讯会议吗？说完多久能看到回答？</summary>
           <p>在 Windows 11 中选「指定应用」，选择腾讯会议。同一软件的多个进程会合在一行。如果通过浏览器开会，其他标签页的声音也可能被转写。使用「播放设备」时，该设备上的其他声音也会进入转写。</p>
-          <p>本机 Qwen 预热后，我们用同一段录音测了三组，两组在句中停顿 2.2 秒。关闭「问答联网」时，从说完到窗口显示首字用了 1.737–1.759 秒。开启后让模拟网页一直不返回，首字用了 1.737–1.748 秒，回答也能先完成。</p>
+          <p>在 1.10.0 上，本机 Qwen 预热后回放同一段“数据库索引”录音，共测三组，其中两组在句中停顿 2.2 秒。关闭联网时，从说完到显示首字用了 1.737–1.750 秒。同时打开「问答联网」和「智能提词」，并让模拟网页一直不返回，首字用了 1.737–1.746 秒。</p>
+          <p>“数据库索引”是预设词。另用词表外的 FlashInfer 测试时，从转写定稿算起，约 4.2 秒完成回答，约 11.5 秒收到论文摘要。第一份回答不等网页。</p>
           <p>六次都用上了提前起草的回答。录音回放只反映这次测试。真实会议中，设备性能、模型加载和临时改口都会影响用时，API 还取决于网络和服务商。</p>
         </details>
         <details>

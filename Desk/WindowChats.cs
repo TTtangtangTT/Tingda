@@ -75,7 +75,7 @@ public partial class MainWindow
             NotesButton.ToolTip="项目资料　Ctrl+B\n"+phase+(web==""?"":"  ·  "+web)+"\n"+(library.Topics.Words.Length==0?"":string.Join("、",library.Topics.Words)+"\n")+
                 (options.UsesApi?"当前聊天已允许将选取的原文发至 "+new Uri(options.Endpoint).Host:"当前聊天在本机查找原文、生成回答。")+
                 (reading.Enabled?"\n"+reading.Status+"。":"")+
-                (options.QuestionWeb?"\n问答联网已开启，可另查公开术语。":"")+
+                (options.SmartTerms?"\n问答联网已开启，当前模型可提取新术语。":options.QuestionWeb?"\n问答联网已开启，可另查公开术语。":"")+
                 "\n查看原文与项目概览";
         }
     }
@@ -161,7 +161,7 @@ public partial class MainWindow
         if(stealth || chatBusy || readingChatSettings) return;
         if(session!=null) { ChatMessage("停止收听后再切换聊天。"); return; }
         // An unapproved project must not turn on remote answering in a blank chat.
-        var blank=options with { Project=null, Scope=0, AllowProjectApi=false, Remote=options.UsesApi, QuestionWeb=false };
+        var blank=options with { Project=null, Scope=0, AllowProjectApi=false, Remote=options.UsesApi, QuestionWeb=false, SmartTerms=false };
         if(!blank.Remote) blank=blank with {Key="",Endpoint="",Model=""};
         SwitchChat(new Chat {Settings=blank, Mode=Policy});
     }

@@ -109,6 +109,14 @@ internal static class ResearchCandidates
     internal static bool RestrictedContext(string text) => string.IsNullOrWhiteSpace(text) ||
         text.Length>4096 || RestrictedContext(text.AsSpan());
 
+    internal static bool ExcludedIdentifier(string term)=>GenericEnglish.Contains(term) ||
+        IdShape.IsMatch(term) || Byline.IsMatch(term);
+
+    internal static bool RestrictedQuestion(string text)=>text.Length is 0 or >32_768 ||
+        RestrictedContext(text.AsSpan());
+
+    internal static bool TechnicalName(string term)=>term.AsSpan().ContainsAny(TechnicalParts);
+
     private static bool RestrictedContext(ReadOnlySpan<char> text) =>
         text.ContainsAny(UnsafeChars) || text.ContainsAny(Restricted) ||
         text.ContainsAny(Commands) || SensitiveShape.IsMatch(text) || EnglishName.IsMatch(text) || Byline.IsMatch(text);

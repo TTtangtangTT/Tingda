@@ -5,14 +5,15 @@ namespace EchoDesk;
 
 public partial class MainWindow
 {
-    // Only a committed question can own a lookup. It has no ownership of the
-    // decoder, answer buffer, send queue, or model request timeout.
+    // The committed answer always has priority over optional research.
     private sealed class WebCheck(Turn turn,Chat chat,CancellationToken token):IDisposable
     {
         internal readonly Turn Turn=turn;
         internal readonly Chat Chat=chat;
         internal readonly CancellationTokenSource Stop=CancellationTokenSource.CreateLinkedTokenSource(token);
         internal readonly TaskCompletionSource<bool> Uncertain=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource Ready=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal CancellationTokenSource? LocalPicker;
         public void Dispose()=>Stop.Dispose();
     }
 
@@ -45,18 +46,18 @@ public partial class MainWindow
             turn.Scope!=options.Scope || closing || stopping || protectionLost || ct.IsCancellationRequested ||
             turn.Live && (Policy==AutoMode.Manual || session==null) || history.LastOrDefault()!=turn)return;
         var job=check=new WebCheck(turn,currentChat,ct);
-        _=ResearchQuestion(job,turn.Question,prompt.Facts,publicSearch);
+        _=ResearchQuestion(job,cfg,prompt.Facts,publicSearch);
     }
 
-    private async Task ResearchQuestion(WebCheck job,string question,string facts,IPublicSearch search)
+    private async Task ResearchQuestion(WebCheck job,Options cfg,string facts,IPublicSearch search)
     {
         using(job)
         {
             var ct=job.Stop.Token;
+            var turn=job.Turn;
+            string question=turn.Question;
             try
             {
-                // A malformed long input or a slow matcher cannot block UI,
-                // change the question, or delay the first streamed answer.
                 var plan=await Task.Run(()=>
                 {
                     var terms=QuestionSearchTerms.Select(question,ct);
@@ -64,52 +65,97 @@ public partial class MainWindow
                         ? terms.Where(t=>!QuestionWebCache.Explained(t,facts)).ToArray():[];
                     return (terms,missing);
                 },ct);
-                if(!Owns(job) || plan.terms.Length==0)return;
-                var requested=plan.missing;
-                if(requested.Length==0)
-                {
-                    // No model probe. Only use an uncertainty signal from the
-                    // existing answer, and only terms selected from the question.
-                    if(!await job.Uncertain.Task.WaitAsync(ct) || !Owns(job))return;
-                    requested=plan.terms;
-                }
+                if(!Owns(job))return;
                 var cache=job.Chat.PublicPages;
                 var reading=job.Chat.Reading;
-                requested=requested.Where(t=>QuestionSearchTerms.IsAllowed(t) &&
-                    !reading.Items.Any(x=>x.Term==t && (x.Pending || x.Page is {Local:false}))).Take(2).ToArray();
-                if(requested.Length==0)return;
-                job.Turn.Searching=true;
-                if(current==job.Turn)ShowWebNote(job.Turn);
-                using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(14));
-                var network=timeout.Token;
-                var pages=new WebPage?[requested.Length];
-                async Task Fetch(string term,int index)
+                bool AlreadyRead(string t)=>reading.Items.Any(x=>string.Equals(x.Term,t,StringComparison.OrdinalIgnoreCase) &&
+                    (x.Pending || x.Page is {Local:false}));
+                bool smart=cfg.SmartTerms && options.SmartTerms;
+                var cached=smart?cache.NewMatches(question):[];
+                var pages=new WebPage?[2];
+                bool tried=false,timedOut=false;
+                void Busy()
                 {
-                    if(!Owns(job))return;
+                    turn.Searching=true;
+                    if(current==turn)ShowWebNote(turn);
+                }
+                async Task Fetch(string term,int index,SmartTermPlan? grant=null)
+                {
+                    if(!Owns(job) || AlreadyRead(term))return;
                     if(!cache.TryGet(term,out var page))
                     {
+                        if(!QuestionSearchTerms.IsAllowed(term) && (!smart || grant?.Allows(term)!=true))return;
+                        Busy();
+                        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        timeout.CancelAfter(TimeSpan.FromSeconds(14));
+                        var network=timeout.Token;
                         try
                         {
-                            var hit=await Task.Run(()=>ReadTerm(search,term,network),network).WaitAsync(network);
+                            var hit=await Task.Run(()=>ReadTerm(search,term,network,grant),network).WaitAsync(network);
                             if(!Owns(job))return;
                             if(hit!=null && QuestionWebCache.Usable(hit,term))page=hit;
                         }
                         catch(OperationCanceledException) when(ct.IsCancellationRequested){return;}
-                        catch(Exception){ /* No service errors or response data in the answer. */ }
+                        catch(Exception){ /* Do not display raw transport failures. */ }
                         if(!Owns(job))return;
+                        timedOut|=network.IsCancellationRequested;
                         page??=ConceptSource.For(term)?.Finish(term,null,"本次未取得可用的网页。");
-                        cache.Put(term,page);
+                        cache.Put(term,page,grant);
                     }
                     if(!Owns(job))return;
+                    tried=true;
                     pages[index]=page;
-                    // Publish independent hits immediately, even when the other
-                    // site is slow. Keep a deterministic order for comparisons.
-                    Supplement(job.Turn,pages.OfType<WebPage>().ToArray());
+                    Supplement(turn,pages.OfType<WebPage>().ToArray());
                 }
-                await Task.WhenAll(requested.Select(Fetch));
-                if(Owns(job) && pages.All(p=>p==null))
-                    job.Turn.WebText=network.IsCancellationRequested?"网页响应超时":"暂未找到可靠来源";
+                // If the question mentions two familiar tools and a new one,
+                // resolve the first immediately and reserve the other slot for
+                // the new term. Fall back to the second tool if none is selected.
+                int offset=Math.Min(plan.terms.Length,1);
+                var seen=smart?cached.Concat(reading.Items.Where(x=>(x.Pending || x.Page is {Local:false}) &&
+                    !QuestionSearchTerms.IsAllowed(x.Term) && SmartTermPlan.Mentions(question,x.Term))
+                    .Select(x=>x.Term)).ToArray():[];
+                async Task<(SmartTermPlan? Grant,string[] Terms)> Pick()
+                {
+                    if(!smart || cached.Length>=2-offset)return (null,[]);
+                    var grant=await ChooseNewTerms(job,cfg,facts,seen);
+                    if(grant==null || !Owns(job))return (null,[]);
+                    var selected=grant.Terms.Where(t=>!cached.Contains(t,StringComparer.OrdinalIgnoreCase) &&
+                        !AlreadyRead(t) && (job.Uncertain.Task is {IsCompletedSuccessfully:true,Result:true} ||
+                            !QuestionWebCache.Explained(t,facts))).Take(2-offset-cached.Length).ToArray();
+                    return (grant,selected);
+                }
+                var extra=Pick();
+                async Task FixedTerms()
+                {
+                    if(plan.terms.Length==0)return;
+                    var requested=plan.missing;
+                    if(requested.Length==0)
+                    {
+                        if(!await job.Uncertain.Task.WaitAsync(ct) || !Owns(job))return;
+                        requested=plan.terms;
+                    }
+                    var first=Fetch(requested[0],0);
+                    if(requested.Length>1 && cached.Length==0 && (await extra).Terms.Length==0)
+                        await Fetch(requested[1],1);
+                    await first;
+                }
+                async Task ModelTerms()
+                {
+                    if(!smart || !Owns(job))return;
+                    int start=offset;
+                    // Previously authorized hits also cover a late page arriving
+                    // while this question was being drafted. Never bill for them twice.
+                    foreach(var term in cached.Take(2-start))
+                        await Fetch(term,start++);
+                    var (grant,selected)=await extra;
+                    if(grant==null || !Owns(job))return;
+                    await Task.WhenAll(selected.Select((t,i)=>Fetch(t,start+i,grant)));
+                }
+                // Known names never queue behind a model call. Both paths share
+                // the same two result slots and cancellation scope.
+                await Task.WhenAll(FixedTerms(),ModelTerms());
+                if(Owns(job) && tried && pages.All(p=>p==null))
+                    turn.WebText=timedOut?"网页响应超时":"暂未找到可靠来源";
             }
             catch(OperationCanceledException) when(ct.IsCancellationRequested) { }
             catch(Exception){ /* Optional research cannot fail an answer. */ }
@@ -118,7 +164,6 @@ public partial class MainWindow
                 if(check==job)
                 {
                     check=null;
-                    var turn=job.Turn;
                     turn.Searching=false;
                     if(current==turn && !closing)ShowWebNote(turn);
                 }
@@ -126,7 +171,58 @@ public partial class MainWindow
         }
     }
 
-    private async Task<WebPage?> ReadTerm(IPublicSearch search,string term,CancellationToken ct)
+    private async Task<SmartTermPlan?> ChooseNewTerms(WebCheck job,Options cfg,string facts,string[] cached)
+    {
+        var turn=job.Turn;
+        var ct=job.Stop.Token;
+        try
+        {
+            // Check for private labels locally, including a previous sentence
+            // the recognizer may have put in context instead of the question.
+            var prior=speech.Where(s=>s.Scope==turn.Scope && !s.Demo).Select(s=>s.Text)
+                .Concat(history.Where(t=>t!=turn && !t.Demo && t.Scope==turn.Scope).Select(t=>t.Question)).ToArray();
+            var request=await Task.Run(()=>SmartTermPlan.Create(turn.Question,turn.Context,cfg.Project,ct,prior),ct);
+            if(request==null || !Owns(job) || request.CoveredBy(cached))return null;
+            if(!QuestionSearchTerms.HasTechnicalIntent(turn.Question) || request.ExplainedBy(facts))
+            {
+                if(!await job.Uncertain.Task.WaitAsync(ct))return null;
+            }
+            // Wait for the first displayed API text or for the CPU decoder to
+            // finish. Neither the answer nor any subsequent preview awaits this.
+            await job.Ready.Task.WaitAsync(ct);
+            if(!Owns(job) || !options.SmartTerms || cfg.Remote!=options.UsesApi ||
+                (!cfg.Remote && (live!=null || active!=null || analyzingLocally || pending.Count>0)))return null;
+            using var limit=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(cfg.Remote?10:8));
+            if(!cfg.Remote)job.LocalPicker=limit;
+            try
+            {
+                turn.Searching=true;
+                if(current==turn)ShowWebNote(turn);
+                var token=limit.Token;
+                var text=new System.Text.StringBuilder();
+                void Part(string fragment)
+                {
+                    if(text.Length<385)text.Append(fragment.AsSpan(0,Math.Min(385-text.Length,fragment.Length)));
+                }
+                var prompt=request.Request;
+                if(cfg.Remote)await OnlineAnswer.SelectTermsAsync(cfg,prompt,Part,token);
+                else await brain.AnswerAsync(prompt.System,prompt.User,Part,token,90);
+                token.ThrowIfCancellationRequested();
+                if(!Owns(job))return null;
+                return request.Choose(text.ToString()).Length>0?request:null;
+            }
+            finally { job.LocalPicker=null; }
+        }
+        catch(OperationCanceledException){return null;}
+        catch(Exception)
+        {
+            if(Owns(job) && turn.WebText.Length==0)turn.WebText="本次提词未完成";
+            return null;
+        }
+    }
+
+    private async Task<WebPage?> ReadTerm(IPublicSearch search,string term,CancellationToken ct,SmartTermPlan? grant)
     {
         // Hold the slot to actual completion even if an upstream handler
         // ignores cancellation. A new turn never waits on this semaphore.
@@ -134,7 +230,7 @@ public partial class MainWindow
         try
         {
             ct.ThrowIfCancellationRequested();
-            if(!QuestionSearchTerms.IsAllowed(term))return null;
+            if(!QuestionSearchTerms.IsAllowed(term) && grant?.Allows(term)!=true)return null;
             return await search.FindAsync(term,ct).ConfigureAwait(false);
         }
         finally { lookupSlots.Release(); }
@@ -145,6 +241,7 @@ public partial class MainWindow
         if(check is not {} job || job.Turn!=turn)return;
         if(turn.State!="已完成" || turn.Direct || turn.Error.Length!=0){InvalidateLookup();return;}
         job.Uncertain.TrySetResult(QuestionSearchTerms.IsUncertain(turn.Answer));
+        job.Ready.TrySetResult();
     }
 
     private void Supplement(Turn turn,WebPage[] pages)

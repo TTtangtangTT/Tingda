@@ -197,6 +197,18 @@ public partial class MainWindow
             Close();
             return;
         }
+        if(Environment.GetEnvironmentVariable("ECHODESK_SMART_LOCAL_ONLY")=="1")
+        {
+            await VerifySmartSelections(log);
+            Close();
+            return;
+        }
+        if(Environment.GetEnvironmentVariable("ECHODESK_SMART_ONLINE")=="1")
+        {
+            await VerifySmartOnline(folder,log);
+            Close();
+            return;
+        }
         if(Environment.GetEnvironmentVariable("ECHODESK_QUESTIONWEB_ONLINE")=="1")
         {
             await VerifyQuestionOnline(folder,log);

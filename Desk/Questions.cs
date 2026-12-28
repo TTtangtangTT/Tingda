@@ -10,7 +10,7 @@ internal sealed record Options(
     Scene Scene = Scene.Interview, ProjectLibrary? Project = null, bool Remote = false,
     string Endpoint = "", string Model = "", string Key = "", bool Detailed = false, int Scope = 0,
     bool Stream = true, bool AllowProjectApi = false, bool Structured = false, bool ModelAnalysis = true,
-    bool QuestionWeb = false)
+    bool QuestionWeb = false, bool SmartTerms = false)
 {
     // Installing an API key does not grant access to a project's documents.
     // This decision belongs to the open chat, and is never restored from disk.

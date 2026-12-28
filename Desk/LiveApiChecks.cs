@@ -77,7 +77,7 @@ public partial class MainWindow
         {
             while(!server.Pending())
             {
-                Verify(ui.active!=null,"expected the committed question to reach the API");
+                Verify(ui.active!=null || ui.check!=null,"expected the committed question to reach the API");
                 await Task.Delay(8,ct);
             }
             using var client=await server.AcceptTcpClientAsync(ct);
@@ -120,6 +120,9 @@ public partial class MainWindow
             await ui.VerifyQuestionWeb(folder,log,api,Fresh,Prepare,Respond,Until);
             QuestionSearchTermChecks.Run(log);
             QuestionSourceChecks.Run(log);
+            SmartTermChecks.Run(log);
+            FreshSourceChecks.Run(log);
+            await ui.VerifySmartApi(folder,log,api,Fresh,Prepare,Respond,Until,server,ct);
             ui.publicSearch=search;
             if(Environment.GetEnvironmentVariable("ECHODESK_QUESTIONWEB_ONLY")=="1")return;
             Fresh();

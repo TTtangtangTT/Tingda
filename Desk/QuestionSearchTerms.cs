@@ -3,9 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace EchoDesk;
 
-// Live speech has a narrower disclosure boundary than an imported document.
-// Return only constants from a public vocabulary, never a captured substring,
-// an inferred project name or a query suggested by a model.
+// The default question lookup always returns constants from a public vocabulary.
+// SmartTermPlan is an independent, opt-in path for a model-selected source span.
 internal static class QuestionSearchTerms
 {
     private static readonly string[] Extra=[
@@ -86,13 +85,13 @@ internal static class QuestionSearchTerms
         };
     }
 
-    internal static string[] Select(string question,CancellationToken ct=default)
+    internal static bool Eligible(string question)=>!string.IsNullOrWhiteSpace(question) &&
+        question.Length<=32_768 && !question.AsSpan().ContainsAny(Private) && !Personal.IsMatch(question) &&
+        !(question.AsSpan().ContainsAny(Figures) && question.AsSpan().ContainsAny(Project));
+
+    internal static string Focus(string question,CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if(string.IsNullOrWhiteSpace(question) || question.Length>32_768 ||
-            question.AsSpan().ContainsAny(Private) || Personal.IsMatch(question) ||
-            question.AsSpan().ContainsAny(Figures) && question.AsSpan().ContainsAny(Project))return [];
-
         // Pick the actual ask out of a long preamble. Do not promote prior
         // answers, adjacent speech or document text to external search terms.
         string q=question;
@@ -102,8 +101,16 @@ internal static class QuestionSearchTerms
             int end=q.IndexOfAny(['。','？','?','；',';','\n'],start);
             q=end>start+4?q[start..end]:q[start..];
         }
-        if(q.Contains("  ",StringComparison.Ordinal))q=Regex.Replace(q," {2,}"," ");
         if(q.Length>200)q=QuestionFocus.Extract(q,"",false,ct).Question;
+        return q;
+    }
+
+    internal static string[] Select(string question,CancellationToken ct=default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if(!Eligible(question))return [];
+        string q=Focus(question,ct);
+        if(q.Contains("  ",StringComparison.Ordinal))q=Regex.Replace(q," {2,}"," ");
         q=Spoken.Replace(q,Fold).Replace("多版本并发控制","MVCC").Replace("时间卷积","时序卷积");
         var known=PublicTerms.Extract([q],3,ct);
         var extra=Extra.Where(t=>q.Contains(t,StringComparison.OrdinalIgnoreCase) && PublicTerms.Matches(t,q)).ToArray();

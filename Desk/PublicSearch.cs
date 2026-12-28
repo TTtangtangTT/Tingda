@@ -174,7 +174,7 @@ internal sealed partial class PublicSearch : IPublicSearch
         timeout.CancelAfter(source==Wiki?TimeSpan.FromSeconds(6):RequestLimit);
         var token=timeout.Token;
         using var request=new HttpRequestMessage(HttpMethod.Get,url);
-        request.Headers.UserAgent.ParseAdd("Tingda/1.9.0 (https://github.com/TTtangtangTT/Tingda)");
+        request.Headers.UserAgent.ParseAdd("Tingda/1.10.0 (https://github.com/TTtangtangTT/Tingda)");
         using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
         if((int)response.StatusCode is 429 or 503) source?.BackOff(response.Headers.RetryAfter);
         response.EnsureSuccessStatusCode();
@@ -277,12 +277,20 @@ internal sealed partial class PublicSearch : IPublicSearch
             "&gsrlimit=3&gsrnamespace=0&prop=extracts&exintro=1&explaintext=1&exchars=650&exlimit=3&format=json&formatversion=2&redirects=1"+
             (lang=="zh"?"&variant=zh-cn":"");
         var json=await Wiki.Read(this,url,ct).ConfigureAwait(false);
+        return FromWiki(term,lookup,lang,json);
+    }
+
+    internal static WebPage? FromWiki(string term,string lookup,string lang,string json)
+    {
+        if(lang is not ("zh" or "en"))return null;
+        string root="https://"+lang+".wikipedia.org/";
         using var result=JsonDocument.Parse(json,new JsonDocumentOptions {MaxDepth=14});
         var top=result.RootElement;
         if(top.ValueKind!=JsonValueKind.Object || top.TryGetProperty("error",out _))throw new InvalidDataException();
         if(!top.TryGetProperty("query",out var data) || data.ValueKind!=JsonValueKind.Object ||
             !data.TryGetProperty("pages",out var pages) || pages.ValueKind!=JsonValueKind.Array)return null;
         var hits=new List<(int Score,WebPage Page)>();
+        bool unlisted=Unlisted(term);
         foreach(var p in pages.EnumerateArray().Take(3))
         {
             if(p.ValueKind!=JsonValueKind.Object ||
@@ -297,6 +305,21 @@ internal sealed partial class PublicSearch : IPublicSearch
             bool named=PublicTerms.Matches(term,title) || (lookup!=term && PublicTerms.Matches(lookup,title));
             bool defined=PublicTerms.Matches(term,intro) || (lookup!=term && PublicTerms.Matches(lookup,intro));
             if(!named && !defined) continue;
+            if(unlisted)
+            {
+                // An arbitrary mention in the introduction is weak evidence.
+                // Accept a disambiguated heading or a translated page whose
+                // lead defines the requested name directly.
+                bool headingMatch=named && (title.Equals(term,StringComparison.OrdinalIgnoreCase) ||
+                    (title.StartsWith(term,StringComparison.OrdinalIgnoreCase) &&
+                        Regex.IsMatch(title[term.Length..],@"^\s*[(（:：]")) ||
+                    title.EndsWith("("+term+")",StringComparison.OrdinalIgnoreCase) ||
+                    title.EndsWith("（"+term+"）",StringComparison.OrdinalIgnoreCase));
+                bool definition=defined && intro.StartsWith(term,StringComparison.OrdinalIgnoreCase) &&
+                    Regex.IsMatch(intro[term.Length..],@"^\s*(?:[（(][^）)]{1,50}[）)]\s*)?(?:(?:is|are|refers to)\b|是|指|为)",
+                        RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
+                if((!headingMatch && !definition) || OtherMeaning(title,intro))continue;
+            }
             // A model name may also be an animal, a performer or a film.
             // Keep looking if the lead describes only the unrelated sense.
             var subject=title+" "+intro;

@@ -109,8 +109,10 @@ public partial class MainWindow
         FitAnswerHeader();
         if(web)
         {
-            Privacy.Text=(options.UsesApi?"API · "+new Uri(options.Endpoint).Host:"本地回答")+"  ·  问答联网已开";
-            Privacy.ToolTip="定稿后按需查询公开技术术语。检索站点可见术语或对应页面和 IP。"+
+            Privacy.Text=(options.UsesApi?"API · "+new Uri(options.Endpoint).Host:"本地回答")+
+                (options.SmartTerms?"  ·  智能提词已开":"  ·  问答联网已开");
+            Privacy.ToolTip=(options.SmartTerms?"当前模型可从定稿中选择新术语，可能误传内部名称。"+
+                (options.UsesApi?"提词可能额外计费。":""):"定稿后按需查询公开技术术语。")+"检索站点可见术语或对应页面和 IP。"+
                 (options.UsesApi?"问题、相关转写、授权资料、问答节选和技术参考会发送给当前 API。":"语音和模型生成留在本机。")+
                 (state.Enabled?"已单独开启项目资料的联网分析。":"");
             return;

@@ -49,8 +49,15 @@
     </DockPanel>
     <DockPanel Margin="0,10,0,0" VerticalAlignment="Center">
      <CheckBox x:Name="QuestionWeb" Content="问答联网" VerticalAlignment="Center" Margin="0,0,12,0"
-               ToolTip="只对当前聊天生效。自动提问定稿或手动提交后，每题最多查两个预设的公开技术术语。检索站点可见术语或对应页面及 IP，可能推断讨论方向。重开存档后默认关闭。"/>
+               ToolTip="仅对当前聊天生效。语音定稿或手动提交后，每题最多查两个技术词。默认只查预设词，开启智能提词可查新词。重新打开存档后需再次开启。"/>
      <TextBlock x:Name="QuestionWebHint" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+    </DockPanel>
+    <DockPanel x:Name="SmartTermsRow" Margin="23,8,0,0" Visibility="Collapsed">
+     <CheckBox x:Name="SmartTerms" Content="智能提词" Margin="0,2,12,0" VerticalAlignment="Top"
+               AutomationProperties.HelpText="{Binding Text, ElementName=SmartTermsHint}"
+               ToolTip="仅在本聊天开启。检索网站会看到新词和 IP，可能据此推断讨论内容。涉及保密信息时请关闭。"/>
+     <TextBlock x:Name="SmartTermsHint" Style="{StaticResource Caption}"
+                Text="当前模型从问题中提取词表外技术词，可能误传内部名称。&#10;使用 API 时，每题最多额外请求一次，可能计费。"/>
     </DockPanel>
     <StackPanel x:Name="LocalPane" Margin="0,11,0,0">
      <Border Background="{DynamicResource Wash}" CornerRadius="9" Padding="14,11">
