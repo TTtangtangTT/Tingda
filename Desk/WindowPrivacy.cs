@@ -75,13 +75,9 @@ public partial class MainWindow
         ChatBar.Margin=enabled?new(12,8,10,8):new(20,12,17,12);
         AnswerHeader.Margin=enabled?new(14,4,5,3):new(20,11,14,10);
         QuestionFrame.Margin=enabled?new(10,1,10,1):new(18,3,18,2);
-        QuestionFrame.Padding=enabled?new(8,4,3,4):new(14,11,7,12);
-        QuestionText.MaxHeight=enabled?56:84;
-        Output.Margin=enabled?new(12,5,6,2):new(21,12,12,4);
         Composer.Margin=enabled?new(10,0,10,10):new(17,0,17,17);
-        Composer.Padding=enabled?new(8,4,5,4):new(11,9,10,9);
         AnswerTools.Margin=enabled?new(5,0,4,3):new(13,4,15,9);
-        Input.MaxLines=enabled?2:4;
+        FitReadingSpace();
         ContentGrid.Margin=enabled?new(8):new(18,16,18,0);
         Starter.Margin=enabled?new(16,4,13,4):new(31,6,28,8);
         StarterHeading.FontSize=enabled?17:19;
@@ -175,6 +171,7 @@ public partial class MainWindow
     private void ShieldContent(string error)
     {
         CancelLive();
+        InvalidateLookup();
         protectionLost=true;
         StopWebWarmup();
         // Once exclusion is lost, ignore already-posted speech as well as

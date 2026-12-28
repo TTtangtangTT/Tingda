@@ -147,6 +147,22 @@ public partial class MainWindow
             VerifyPrivateLayout(false);
             Save("restored",764,481);
             Verify(Output.Text.Contains("[姓名]") && !Topmost && !stealth,"full answer on restore");
+            options=options with {QuestionWeb=true};
+            UpdateOptions();
+            var extended=new Turn("假设画面里有很多人在排队，目标不断被遮挡，模型的检测结果时好时坏，能不能结合具体的跟踪流程解释一下，为什么 ByteTrack 能够减少轨迹中断？","手动提问","",options,false)
+            {
+                Config=null,State="已完成",Answer="先匹配高分框，再用低分框找回一部分没有匹配上的目标。这样可以减少短暂遮挡时的跟丢。",
+                WebLabel="网页补充",WebText="ByteTrack  先用高分检测框匹配已有轨迹，再用低分框找回部分漏配目标。",WebReference="合成示例"
+            };
+            ShowTurn(extended);
+            Input.Text="在路口，\n车辆拥挤时，\n遮挡变得频繁，\n还适用吗？";
+            Save("web-long-compact",764,481);
+            log($"Long web / short viewport: answer={Output.ActualHeight:0} note={WebCard.ActualHeight:0} editor={Input.ActualHeight:0} question={QuestionText.ActualHeight:0}");
+            Verify(Output.ActualHeight>=45 && WebCard.ActualHeight>0,"long web question still leaves answer readable in a short window");
+            VerifyPrivateLayout(true);
+            Save("web-long-private",380,440);
+            Verify(Output.ActualHeight>=45 && WebCard.ActualHeight>0,"private long web answer readable");
+            VerifyPrivateLayout(false);
             log("PASS single toolbar, narrow window, private protection, response and restore");
             Close();
             return;
@@ -172,6 +188,24 @@ public partial class MainWindow
         if(Environment.GetEnvironmentVariable("ECHODESK_LIVELATENCY_ONLY")=="1")
         {
             await VerifyLiveLatency(folder,log);
+            Close();
+            return;
+        }
+        if(Environment.GetEnvironmentVariable("ECHODESK_QUESTIONAUDIO_ONLY")=="1")
+        {
+            await VerifySearchAudio(log);
+            Close();
+            return;
+        }
+        if(Environment.GetEnvironmentVariable("ECHODESK_QUESTIONWEB_ONLINE")=="1")
+        {
+            await VerifyQuestionOnline(folder,log);
+            Close();
+            return;
+        }
+        if(Environment.GetEnvironmentVariable("ECHODESK_QUESTIONWEB_ONLY")=="1")
+        {
+            await VerifyLiveApi(folder,log);
             Close();
             return;
         }

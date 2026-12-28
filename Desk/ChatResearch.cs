@@ -253,7 +253,7 @@ internal sealed class ChatResearch
         Explanation="";
     }
 
-    private static bool Personal(string text) => Questions.IsIntroduction(text) ||
+    internal static bool Personal(string text) => Questions.IsIntroduction(text) ||
         Regex.IsMatch(text,@"你们?(?:个人|本人)?(?:具体|当时|主要)?(?:负责|做了|取得)|你的职责|个人(?:贡献|分工)|各自分工|获得了|多少(?:毫秒|秒|个|元|人|万|倍)|提高了多少|降低了多少|降了多少|提升了多少|实验结果|实测|(?:你们?|项目|论文|训练|测试|最后|实际).{0,16}(?:准确率|召回率|精度|耗时|指标|结果|收益|性能|多少|mAP)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     internal WebPage[] ForQuestion(string question,string context,Prior? prior,Prompt prompt)
     {
@@ -299,6 +299,8 @@ internal sealed class ChatResearch
         if(!p.Local && p.Primer.Length>0)fragment="原理提示："+p.Primer+"\n出处摘录："+fragment;
         return (p.Local?"内置说明（本次未在线核实） ":"")+Questions.Limit(fragment,budget);
     }
+    internal static string Citation(WebPage page,int limit=540)=>
+        ReferenceHeading(page)+"\n"+page.Title+"\n"+page.Url+"\n"+EvidenceText(page,limit);
     private static string Background(IEnumerable<string> data)=>
         "技术参考（仅供解释原理）\n"+string.Join('\n',data)+"\n摘录结束。\n";
     private static string TechnicalInstructions(Options settings)=>
@@ -317,7 +319,7 @@ internal sealed class ChatResearch
         {
             int limit=pages.Count>1?380:540;
             data.Add(EvidenceLabel(p)+EvidenceText(p,limit));
-            refs.Add(ReferenceHeading(p)+"\n"+p.Title+"\n"+p.Url+"\n"+EvidenceText(p,limit));
+            refs.Add(Citation(p,limit));
         }
         // Keep the original question last and keep the official benchmarks
         // out of prompt.Facts, the sole input to project measurement checks.

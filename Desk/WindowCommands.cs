@@ -119,6 +119,7 @@ public partial class MainWindow
     {
         CancelLive();
         closing = true;
+        InvalidateLookup(true);
         if (handle is { IsDisposed:false }) handle.RemoveHook(FollowWindows);
         timer.Stop();
         checkPrivacy.Stop();

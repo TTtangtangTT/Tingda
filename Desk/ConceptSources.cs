@@ -36,6 +36,32 @@ internal sealed record ConceptSource(string Topic,string Title,string Summary,
 
     private static readonly Dictionary<string,ConceptSource> Methods=new(StringComparer.OrdinalIgnoreCase)
     {
+        ["数据库索引"]=new("数据库索引","Introduction to Indexes · PostgreSQL",
+            "索引帮助数据库定位符合条件的行，减少扫描。写入时还要维护索引。若查询返回了大部分数据，顺序扫描可能更快。",
+            Link:"https://www.postgresql.org/docs/current/indexes-intro.html"),
+        ["联合索引"]=new("联合索引","Multicolumn Indexes · PostgreSQL",
+            "联合索引把多列放在同一索引里。对常见的 B 树索引，先约束最左侧的列通常更容易缩小扫描范围，列顺序要结合查询条件确定。",
+            Link:"https://www.postgresql.org/docs/current/indexes-multicolumn.html"),
+        ["MVCC"]=new("MVCC","Multiversion Concurrency Control · PostgreSQL",
+            "多版本并发控制保留数据的多个版本，普通查询按快照读取可见版本，减少读写互相阻塞。写入同一行时仍可能要等待。",
+            Link:"https://www.postgresql.org/docs/current/mvcc-intro.html"),
+        ["B+树"]=new("B+树","B-Trees · OpenDSA",
+            "内部节点保存键和子节点指针，记录或记录指针集中在叶节点。范围查询定位起点后，可以沿相连的叶节点顺序读取。",
+            Link:"https://opendsa-server.cs.vt.edu/ODSA/Books/CS3/html/BTree.html"),
+        ["Redis"]=new("Redis","Open Source · Redis",
+            "Redis 在内存中处理数据，常用于缓存和消息传递。用作缓存时，命中就能直接返回结果，减少对后端数据库的重复访问。",
+            Link:"https://redis.io/docs/latest/get-started/"),
+        ["MySQL"]=new("MySQL","What is MySQL? · MySQL Reference Manual",
+            "MySQL 是关系型数据库管理系统。数据分表存储，可以通过键关联表，再用 SQL 查询和更新记录。",
+            Link:"https://dev.mysql.com/doc/refman/8.4/en/what-is-mysql.html"),
+        ["检索增强生成"]=new("检索增强生成","Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+            "RAG 先从外部知识库检索相关段落，再让生成模型参考这些段落回答。检索到的内容是否相关，会影响回答质量。",Paper:"2005.11401"),
+        ["自注意力机制"]=new("自注意力机制","Attention Is All You Need · §3.2.3",
+            "查询、键和值来自同一序列。每个位置用查询与各个可见位置的键算出权重，再把对应的值加权汇总。",
+            Link:"https://arxiv.org/abs/1706.03762"),
+        ["多头注意力"]=new("多头注意力","Attention Is All You Need · §3.2.2",
+            "各个头用不同的投影并行计算注意力，捕捉不同位置和表示空间中的关系，再拼接各头结果并做一次线性变换。",
+            Link:"https://arxiv.org/abs/1706.03762"),
         ["ByteTrack"]=Tracking,
         ["YOLOX"]=Detector,
         ["YOLOv8"]=new("YOLOv8","YOLOv8 · Ultralytics",
@@ -55,9 +81,24 @@ internal sealed record ConceptSource(string Topic,string Title,string Summary,
             "残差块通过捷径连接把输入与变换结果相加，让网络学习相对于输入的变化。",Paper:"1512.03385")
     };
 
+    // Accept exact public synonyms only. Never derive a search phrase from a
+    // project-specific prefix, suffix, or model-supplied explanation.
+    private static readonly Dictionary<string,string> Aliases=new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["database index"]="数据库索引", ["composite index"]="联合索引", ["复合索引"]="联合索引",
+        ["多版本并发控制"]="MVCC", ["multiversion concurrency control"]="MVCC",
+        ["multi-version concurrency control"]="MVCC",
+        ["B+ tree"]="B+树", ["B+tree"]="B+树",
+        ["RAG"]="检索增强生成", ["retrieval augmented generation"]="检索增强生成",
+        ["retrieval-augmented generation"]="检索增强生成",
+        ["self-attention"]="自注意力机制", ["self attention"]="自注意力机制",
+        ["multi-head attention"]="多头注意力"
+    };
+    private static string Canonical(string term)=>Aliases.GetValueOrDefault(term,term);
+
     internal static ConceptSource? For(string term)
     {
-        if(Methods.TryGetValue(term,out var source))return source;
+        if(Methods.TryGetValue(Canonical(term),out var source))return source;
         if(term.Equals("YOLOv1",StringComparison.OrdinalIgnoreCase))return Methods["YOLO"] with {Topic="YOLOv1"};
         if(term=="线性映射" || term.Equals("linear map",StringComparison.OrdinalIgnoreCase))return Linear;
         if(term.EndsWith("时序卷积",StringComparison.Ordinal) || term.EndsWith("时间卷积",StringComparison.Ordinal)
@@ -70,7 +111,7 @@ internal sealed record ConceptSource(string Topic,string Title,string Summary,
 
     internal WebPage Finish(string term,WebPage? hit,string issue)
     {
-        bool related=!Topic.Equals(term,StringComparison.OrdinalIgnoreCase) &&
+        bool related=!Topic.Equals(Canonical(term),StringComparison.OrdinalIgnoreCase) &&
             !(this==Linear && term.Equals("linear map",StringComparison.OrdinalIgnoreCase)) &&
             !((this==Pool && term is "池化层" or "汇聚层") || (this==Temporal && term is "时间卷积" or "时序卷积网络" or "时间卷积网络"));
         string caveat=related?(Clarification.Length==0?"仅作原理参考，具体用法需核对原文。":Clarification):"";

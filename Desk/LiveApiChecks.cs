@@ -17,7 +17,7 @@ public partial class MainWindow
         var search=new SearchStub();
         var ui=new MainWindow {ShowActivated=false,ShowInTaskbar=false,publicSearch=search,
             archive=new ChatArchive(Path.Combine(folder,"test-live-api"))};
-        using var limit=new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var limit=new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var ct=limit.Token;
         using var server=new TcpListener(IPAddress.Loopback,0);
         server.Start();
@@ -117,6 +117,11 @@ public partial class MainWindow
         }
         try
         {
+            await ui.VerifyQuestionWeb(folder,log,api,Fresh,Prepare,Respond,Until);
+            QuestionSearchTermChecks.Run(log);
+            QuestionSourceChecks.Run(log);
+            ui.publicSearch=search;
+            if(Environment.GetEnvironmentVariable("ECHODESK_QUESTIONWEB_ONLY")=="1")return;
             Fresh();
             ui.ShowDraft(intro);
             ui.ShowDraft(talk);

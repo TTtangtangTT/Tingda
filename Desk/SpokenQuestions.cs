@@ -110,8 +110,9 @@ public partial class MainWindow
     {
         var cfg=AnswerOptions(previous.Demo);
         PrioritizeQuestion();
+        InvalidateLookup();
         var replacement=new Turn(revised.Text,previous.Source,revised.Context,cfg,previous.Demo) {
-            Revised=true, Live=session!=null, Time=previous.Time
+            Revised=true, Live=session!=null, Time=previous.Time, SearchEpoch=searchEpoch
         };
         // Replace exactly one slot. Each generation owns a distinct buffer and
         // cancellation token; late callbacks cannot write into the successor.

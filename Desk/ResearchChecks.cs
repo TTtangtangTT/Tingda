@@ -22,7 +22,7 @@ public partial class MainWindow
         {
             Calls.Enqueue(term);
             if(term==Delayed){ Started.TrySetResult();await Release.Task; }
-            if(term=="Redis")throw new IOException("synthetic test failure");
+            if(term=="MongoDB")throw new IOException("synthetic test failure");
             if(term=="Kubernetes")return null;
             return new WebPage(term,"测试文档",term+" 工作原理","https://example.invalid/technical",
                 term+" 用于识别图像中的目标。示例基准的准确率是 99.3%。这是公开测试，不能用于项目记录。");
@@ -251,7 +251,7 @@ public partial class MainWindow
         Verify(replacement!=running && replacement.Ready==1,"explicitly re-enabling a stopped analysis works");
         restart.Close();
         running.Disable();
-        var newer=ProjectLibrary.Create([],"使用随机森林预测种类。缓存使用 Redis，服务通过 Kubernetes 部署。",ct)!;
+        var newer=ProjectLibrary.Create([],"使用随机森林预测种类。存储使用 MongoDB，服务通过 Kubernetes 部署。",ct)!;
         stub.Delayed="OpenCV";
         var late=new ChatResearch();
         late.Begin(ProjectLibrary.Create([],"采用 OpenCV 编码文本。",ct)!,stub,null);
@@ -263,7 +263,7 @@ public partial class MainWindow
         stub.Release.TrySetResult();
         await Ready(late);
         Verify(!late.UsedModel && late.Ready==1 && late.Missing==2 && late.Items.All(x=>x.Term!="OpenCV") &&
-            late.Items.Single(x=>x.Term=="Redis").State=="连接失败" &&
+            late.Items.Single(x=>x.Term=="MongoDB").State=="连接失败" &&
             late.Items.Single(x=>x.Term=="Kubernetes").State=="未找到可靠出处","fallback with missing, offline and late sources");
         var dark=new ResearchWindow(late,stub);
         PreviewLook(new Appearance(Mode:"Dark"));

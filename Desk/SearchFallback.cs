@@ -46,6 +46,8 @@ internal sealed partial class PublicSearch
     private static string EnglishTerm(string term) => term switch
     {
         "线性映射"=>"linear map","池化"=>"pooling layer","多通道卷积"=>"multi-channel convolution",
+        "数据库索引"=>"database index","联合索引"=>"composite index","B+树"=>"B+ tree",
+        "MVCC"=>"multiversion concurrency control",
         "时序卷积"=>"temporal convolutional network","卷积"=>"convolution",
         "随机森林"=>"random forest", "支持向量机"=>"support vector machine", "卷积神经网络"=>"convolutional neural network",
         "图神经网络"=>"graph neural network", "生成对抗网络"=>"generative adversarial network",

@@ -71,7 +71,7 @@ public partial class ProjectWindow : Window
         if(strict && AutoLookup.IsChecked==true) AutoLookup.IsChecked=false;
         AutoLookup.IsEnabled=!strict && (job==null || summarizing || AutoResearch);
         ResearchNote.Text=strict?"仅依据资料回答时不联网":"网站可见术语和 IP，可能误发内部名称";
-        const string goal="联网分析会自动补查技术概念。内置参考未在线核实，提问时不再搜索。";
+        const string goal="联网分析只补查资料中的技术概念。提问时是否搜索由「模型设置」中的「问答联网」控制。";
         const string cost="未安装本地模型且已授权 API 时，应用后会发送重点片段和候选概念，可能收费。";
         string help=strict?"请先关闭「仅依据资料回答」，再开启联网分析。":goal+
             "\n检索站点包括 Ultralytics、arXiv、维基百科和 Crossref。站点能看到短术语和你的 IP 地址，筛选时可能把内部名称误当成公开术语。\n"+cost;

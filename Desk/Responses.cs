@@ -75,7 +75,8 @@ public partial class MainWindow
                 : "正在转写。要自动回答，请先获取本地模型，或在「模型设置」中接入 API。");
             return null;
         }
-        var turn = new Turn(question, source, context, cfg, demo) {Live=automatic && session!=null};
+        InvalidateLookup();
+        var turn = new Turn(question, source, context, cfg, demo) {Live=automatic && session!=null,SearchEpoch=searchEpoch};
         history.Add(turn);
         TouchChat();
         Export.IsEnabled = History.IsEnabled = true;
@@ -106,11 +107,24 @@ public partial class MainWindow
         _=Generate(turn,retry);
     }
 
-    private Prompt BuildTurnPrompt(Turn turn,Options config,QuestionFocus focus,ConversationMemory? memory,Prompt prompt)
+    private Prompt BuildTurnPrompt(Turn turn,Options config,QuestionFocus focus,ConversationMemory? memory,Prompt prompt,LiveRead? read=null)
     {
-        if(!turn.Demo && config.Project?.Strict!=true && turn.Scope==options.Scope && currentChat.Reading.Enabled)
+        if(!turn.Demo && config.Project?.Strict!=true && turn.Scope==options.Scope)
         {
             var pages=currentChat.Reading.ForQuestion(focus.Question,focus.Context,memory?.Lookup,prompt);
+            if(config.QuestionWeb && options.QuestionWeb && turn.Source!="示例问题")
+            {
+                // A previous turn can finish its lookup between a stable draft
+                // and commitment. Keep that draft's web snapshot, including an
+                // empty one. The late page is eligible for the supplement.
+                var priorPages=read is { Prediction:not null,PublicPages:{} snapshot }?snapshot:
+                    currentChat.PublicPages.ForQuestion(focus.Question,memory?.Lookup,prompt);
+                if(read!=null)read.PublicPages=priorPages;
+                if(priorPages.Length>0)
+                    pages=pages.Concat(priorPages).OrderBy(p=>p.Local).DistinctBy(p=>p.Term).Take(2).ToArray();
+                if(pages.Length==0 && config.ModelAnalysis && !config.Remote && turn.Live)
+                    prompt=QuestionWebCache.WithPrimer(prompt,focus.Question);
+            }
             if(pages.Length>0)
                 prompt=ChatResearch.Ground(prompt,pages,focus.Question,config,focus.Long?focus.Context:"");
         }
@@ -159,6 +173,8 @@ public partial class MainWindow
             using var interrupt=cancel.Token.Register(()=>read?.Cancel());
             var plan=read?.Plan??await Task.Run(()=>PlanTurn(turn,config,candidates,cancel.Token),cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
+            var initialFrame=PersonalReply.Frame(config,plan.Focus.Question,plan.Focus.Context);
+            if(initialFrame==null)StartQuestionWeb(turn,config,plan.Base,cancel.Token);
             var review=await AnalyzeTurn(turn,config,plan,cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
             var focus=ApplyReview(plan.Focus,review,config.Remote);
@@ -170,7 +186,7 @@ public partial class MainWindow
                 turn.Analyzed=review.Question.Length>0;
                 if(current==turn)UpdateAnswer();
             }
-            var frame=PersonalReply.Frame(config,focus.Question,focus.Context);
+            var frame=focus==plan.Focus?initialFrame:PersonalReply.Frame(config,focus.Question,focus.Context);
             if(frame!=null)
             {
                 Delta(frame);
@@ -182,7 +198,7 @@ public partial class MainWindow
                 var prompt=focus==plan.Focus?plan.Base:await Task.Run(()=>
                     Questions.Build(config,focus.Question,focus.Context,memory?.Lookup),cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
-                prompt=BuildTurnPrompt(turn,config,focus,memory,prompt);
+                prompt=BuildTurnPrompt(turn,config,focus,memory,prompt,read);
                 if (prompt.NoEvidence)
                 {
                     Delta("当前项目资料中没有找到与问题匹配的原文。可以补充文件，或在问题中写明项目、文件名或具体指标。");
@@ -190,6 +206,12 @@ public partial class MainWindow
                     return;
                 }
                 turn.Reference = prompt.Reference;
+                turn.PromptReady=true;
+                if(turn.BeforePrompt is {} early)
+                {
+                    turn.BeforePrompt=null;
+                    Supplement(turn,early);
+                }
                 if(prompt.Direct.Length>0)
                 {
                     turn.Direct=true;
@@ -273,6 +295,7 @@ public partial class MainWindow
         finally
         {
             turn.RefreshAnswer(true);
+            CompleteQuestionWeb(turn);
             if (generation == cancel)
             {
                 generation = null;
@@ -364,6 +387,7 @@ public partial class MainWindow
         Retry.ToolTip=!stealth && options.UsesApi && !IncludeRetryContext(t)
             ?"将向当前 API 发送上方显示的问题。不会附上未授权的原始长发言和历史。":null;
         Interrupt.Visibility = ShowWhen(generating || waiting || next);
+        ShowWebNote(t);
         EngineTag();
     }
 
@@ -399,7 +423,7 @@ public partial class MainWindow
         if(stealth || ViewContext.Visibility!=Visibility.Visible || current is not {} turn)return;
         string detail=ContextDetail(turn);
         if(detail.Length>0)ReadDialog.Open(this,"本轮问题和上下文",
-            (turn.Remote?"本轮使用 API。":"本轮在本机处理。")+
+            (turn.Remote?"本轮使用 API。":"本轮由本机生成回答。")+
             "提炼和总结可能有误，请对照原话，项目细节请核对资料。",[detail]);
     }
 
@@ -431,6 +455,7 @@ public partial class MainWindow
     private void StopAnswer(object sender, RoutedEventArgs e)
     {
         CancelLive();
+        InvalidateLookup();
         if (lastSpoken?.Reply==(arriving ?? current)) lastSpoken=null;
         if (active == current || arriving!=null) generation?.Cancel();
         else if (current != null)
@@ -454,7 +479,7 @@ public partial class MainWindow
         if(current is not {} t)return;
         bool include=IncludeRetryContext(t);
         string text=!include && options.UsesApi?t.DisplayQuestion:t.Question;
-        Ask(text,"重新生成",include?t.Context:"",false,t.Demo,t);
+        Ask(text,t.Source=="示例问题"?t.Source:"重新生成",include?t.Context:"",false,t.Demo,t);
     }
     private void PutQuestion(string text) { Input.Text = text; Input.Focus(); Input.SelectAll(); }
     private void EditQuestion(object sender, RoutedEventArgs e) { if (current != null) PutQuestion(current.Question); }
@@ -514,6 +539,8 @@ public partial class MainWindow
     internal void ResetSession(bool switching=false)
     {
         CancelLive();
+        InvalidateLookup(!switching);
+        WebCard.Visibility=Visibility.Collapsed;
         lastSpoken=null;
         arriving=null;
         previewingContinuation=waitingForSpeech=false;

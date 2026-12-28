@@ -23,6 +23,7 @@ public partial class MainWindow
         internal CancellationToken Token=>stop.Token;
         internal TurnPlan? Plan;
         internal Prompt? Request;
+        internal WebPage[]? PublicPages;
         internal Task<bool>? Prediction;
         internal bool Stable,Priming;
         internal (string Text,int? Gap,bool Demo,bool Cut,bool Endpoint) Source;
@@ -134,7 +135,7 @@ public partial class MainWindow
             if(cfg.Remote ||
                 PersonalReply.Frame(cfg,turn.Question,turn.Context)!=null ||
                 PersonalReply.Frame(cfg,plan.Focus.Question,plan.Focus.Context)!=null)return;
-            var prompt=BuildTurnPrompt(turn,cfg,plan.Focus,plan.Memory,plan.Base);
+            var prompt=BuildTurnPrompt(turn,cfg,plan.Focus,plan.Memory,plan.Base,read);
             if(prompt.NoEvidence || prompt.Direct.Length>0)return;
             var normal=await Task.Run(()=>PrepareAnswer(prompt,cfg,plan,SemanticReview.Empty,ct).Normal,ct);
             if(live!=read || ct.IsCancellationRequested)return;

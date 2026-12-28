@@ -53,6 +53,12 @@ public partial class MainWindow : Window
             (Answer.Length >= 5 && (Answer.IndexOfAny(['。','！','？','\n','!','?'])>=0 ||
                 (firstWordAt!=0 && Stopwatch.GetElapsedTime(firstWordAt).TotalSeconds>=1.6)));
         public string Reference = "";
+        // Late web notes are session-only. They are never saved as model text.
+        internal long SearchEpoch;
+        internal bool Searching;
+        internal WebPage[]? BeforePrompt;
+        internal bool PromptReady;
+        internal string WebLabel="",WebText="",WebReference="";
         public CheckFigures? Figures, Measurements;
         public bool MissingFigure, Direct;
         private int shown;
@@ -101,6 +107,7 @@ public partial class MainWindow : Window
         _ = Task.Run(WarmSpeechRules);
         PreviewMouseWheel += ScaleByWheel;
         AnswerHeader.SizeChanged+=(_,_)=>FitAnswerHeader();
+        AnswerPanel.SizeChanged+=(_,_)=>FitReadingSpace();
         PreviewLook(look);
         MinWidth = Math.Min(MinWidth, SystemParameters.WorkArea.Width);
         MinHeight = Math.Min(MinHeight, SystemParameters.WorkArea.Height);
@@ -227,7 +234,7 @@ public partial class MainWindow : Window
         CancelLive();
         lastSpoken=null;
         RefreshStarterCaption();
-        if (Policy == AutoMode.Manual) DropPending();
+        if (Policy == AutoMode.Manual) { DropPending(); InvalidateLookup(); }
         if(!swapping) TouchChat();
     }
     private void DiscardSpeechBoundary()
@@ -322,6 +329,7 @@ public partial class MainWindow : Window
             if (session == run && !closing)
             {
                 CancelLive();
+                if(!demo)InvalidateLookup();
                 session = null;
                 ResumeLocalAnalysis();
                 lastSpoken=null;
@@ -424,6 +432,8 @@ public partial class MainWindow : Window
         if (active != null)
         {
             active.RefreshAnswer();
+            if(check is {} job && job.Turn==active && !job.Uncertain.Task.IsCompleted &&
+                QuestionSearchTerms.IsUncertain(active.Answer))job.Uncertain.TrySetResult(true);
             if (arriving==active && active.Readable) ShowTurn(active);
             else if (current == active) UpdateAnswer();
         }

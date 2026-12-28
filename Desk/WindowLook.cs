@@ -33,6 +33,7 @@ public partial class MainWindow
     {
         bool changeAlpha = value.Opacity != Palette.Current.Opacity || value == look;
         Palette.Apply(value);
+        FitReadingSpace();
         Larger.IsEnabled = value.Size < 34;
         Smaller.IsEnabled = value.Size > 14;
         LookButton.ToolTip = $"外观与字体   Ctrl+,\n窗口透明度 {100-value.Opacity}%   ·   Ctrl+0 恢复不透明";

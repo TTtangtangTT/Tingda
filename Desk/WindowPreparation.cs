@@ -125,6 +125,7 @@ public partial class MainWindow
     {
         CancelLive();
         cfg=RememberAnswerService(cfg);
+        if(cfg.Project?.Strict==true) cfg=cfg with {QuestionWeb=false};
         if(cfg.Project==null || cfg.Project.Strict || !cfg.Remote) cfg=cfg with { AllowProjectApi=false };
         bool providerChanged=options.Remote!=cfg.Remote || options.Remote &&
             (options.Endpoint!=cfg.Endpoint || options.Key!=cfg.Key || options.Model!=cfg.Model);
@@ -142,6 +143,16 @@ public partial class MainWindow
         bool replaced=!ReferenceEquals(options.Project,cfg.Project);
         bool newMaterials=!ReferenceEquals(options.Project?.Topics,cfg.Project?.Topics);
         bool researchChanged=research!=null && !ReferenceEquals(research,currentChat.Reading);
+        bool webChanged=cfg.QuestionWeb!=options.QuestionWeb;
+        if(webChanged || providerChanged || outboundChanged || replaced || researchChanged)
+            InvalidateLookup(true);
+        if(webChanged)
+        {
+            consented=false;
+            // An opt-in applies to future speech, never to queued audio.
+            if(cfg.QuestionWeb && session is {Demo:false} && !stopping &&
+                !(providerChanged || outboundChanged || replaced || researchChanged))DiscardSpeechBoundary();
+        }
         if(providerChanged || outboundChanged || replaced || researchChanged)
         {
             if(session is {Demo:false} && !stopping)DiscardSpeechBoundary();

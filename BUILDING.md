@@ -1,4 +1,4 @@
-# 听答 v1.8.0 构建与测试
+# 听答 v1.9.0 构建与测试
 
 只改 C# 或 XAML 时，准备好编译依赖就能生成程序并跑五组测试。需要实际转写、在本机生成回答或验证完整应用时，再准备运行文件。
 
@@ -40,7 +40,7 @@
 
 ## 3. 配合 Windows 运行包构建
 
-下载[听答 Windows x64 运行包](https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip)，解压到可写目录。链接指向最新版，复现旧版时请选与源码版本一致的运行包。把下面的 `$app` 改为直接包含 `听答 1.8.exe`、`speech/`、`brain/` 和 `licenses/` 的目录。
+下载[听答 Windows x64 运行包](https://github.com/TTtangtangTT/Tingda/releases/latest/download/Tingda-Windows-x64.zip)，解压到可写目录。链接指向最新版，复现旧版时请选与源码版本一致的运行包。把下面的 `$app` 改为直接包含 `听答 1.9.exe`、`speech/`、`brain/` 和 `licenses/` 的目录。
 
 ```powershell
 $app = 'D:\听答'
@@ -51,7 +51,7 @@ $app = 'D:\听答'
 
 GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB 的 Qwen 回答模型需单独准备**。仅转写和使用外部接口回答时可跳过。
 
-要在本机回答或执行完整验证，请打开 **`$app` 里的「听答 1.8.exe」**，点击「获取模型」→「下载回答模型」。已有文件可点「选取已有文件」。听答先校验，再把文件放入当前程序旁的 `brain/`。若在构建前完成安装，上述构建会一并复制模型。若已安装在 `build/app`，可把 `$app` 改为该目录的绝对路径用于下一节的验证。
+要在本机回答或执行完整验证，请打开 **`$app` 里的「听答 1.9.exe」**，点击「获取模型」→「下载回答模型」。已有文件可点「选取已有文件」。听答先校验，再把文件放入当前程序旁的 `brain/`。若在构建前完成安装，上述构建会一并复制模型。若已安装在 `build/app`，可把 `$app` 改为该目录的绝对路径用于下一节的验证。
 
 ## 4. 完整离线验证
 
@@ -77,7 +77,51 @@ GitHub 运行包已带语音模型、词表及原生运行库。**约 2.50 GB �
 
 - 分别核对「网页」与「内置参考」、「直接匹配」与「基础概念」，区分请求超时和没有可靠匹配。
 - 检查重试是否只查询暂无出处或仅有内置参考的条目，并保留已获取的网页。
-- 检查问答是否只复用已有参考、网页数据是否混入项目实测结果，以及「仅依据资料回答」能否停止分析。
+- 只开启项目「联网分析」时，检查问答是否只复用已有参考、网页数据是否混入项目实测结果，以及「仅依据资料回答」能否停止分析。
+
+### 单独验证问答联网
+
+「模型设置」中的「问答联网」与「项目资料」中的「联网分析」分开验证。先按上文设置 `$app`。下面三种模式各自运行，结束后查看 `build/checks/<时间戳>/verification.txt`。最后一行应为 `PASS integration`。
+
+**离线回环**　用 `ECHODESK_QUESTIONWEB_ONLY=1` 模拟检索站点和回答接口，不使用实际会议、线上 API 或真实密钥。让检索请求保持等待，核对回答能否先显示、网页返回后原答是否保留。另检查定稿前不发查询、取消或切换后旧结果不会混入新问题，以及追问时能否复用参考。
+
+```powershell
+$previous = $env:ECHODESK_QUESTIONWEB_ONLY
+try {
+    $env:ECHODESK_QUESTIONWEB_ONLY = '1'
+    .\Build.ps1 -AppDirectory $app -Verify
+} finally {
+    $env:ECHODESK_QUESTIONWEB_ONLY = $previous
+}
+```
+
+**本地语音计时**　用 `ECHODESK_QUESTIONAUDIO_ONLY=1` 预热本机 Qwen，将同一段录音按实际语速回放六次。测试把识别出的语句作为正式提问提交，使用本机模拟检索服务。日常使用中的「试听示例」不会发起查询。
+
+开启和关闭各测三次，每组两次有 2.2 秒的句中停顿。开启时让网页一直不返回，检查每次是否都能在网页返回前显示并完成回答。日志中的 `first` 分别记录从说完（`after voice`）、从转写定稿（`after final`）到窗口显示首字的用时。`18 chars` 从说完算到显示 18 个字。对比开关时请保持同一设备、相同音频和相同停顿时长。
+
+```powershell
+$previous = $env:ECHODESK_QUESTIONAUDIO_ONLY
+try {
+    $env:ECHODESK_QUESTIONAUDIO_ONLY = '1'
+    .\Build.ps1 -AppDirectory $app -Verify
+} finally {
+    $env:ECHODESK_QUESTIONAUDIO_ONLY = $previous
+}
+```
+
+**可选的真实网页查询**　用 `ECHODESK_QUESTIONWEB_ONLINE=1` 检查 ByteTrack 公开论文的引用与追问复用。此模式使用本地回答模型和模拟转写，不调用实际会议或外部回答接口。对照 `question-web.png` 和 `question-follow.png`，检查迟到的「网页补充」是否独立显示，追问引用同一论文时是否只保留「来源」。
+
+检索可能访问 Ultralytics、arXiv、维基百科和 Crossref。站点能看到术语或对应页面以及 IP 地址。此项测试需要实际取得论文，网络超时、站点变更或限流都可能导致失败。
+
+```powershell
+$previous = $env:ECHODESK_QUESTIONWEB_ONLINE
+try {
+    $env:ECHODESK_QUESTIONWEB_ONLINE = '1'
+    .\Build.ps1 -AppDirectory $app -Verify
+} finally {
+    $env:ECHODESK_QUESTIONWEB_ONLINE = $previous
+}
+```
 
 ### 单独验证实时收听和手动提问
 
@@ -163,9 +207,9 @@ try {
 }
 ```
 
-### 可选的联网分析与问答验证
+### 可选的项目资料联网分析验证
 
-准备好本地回答模型并允许联网后，单独运行以下命令。此模式跳过前面的完整验证，用两份虚构项目分别测试导入前和导入后勾选「联网分析」。本地模型从项目片段中筛选技术概念，测试检查能否找到 DINOv2、FlashAttention 和 YOLOv8 的出处，以及提问和追问时是否只复用已查到的内容、避免把网页数据当成项目实测结果。
+准备好本地回答模型并允许联网后，单独运行以下命令。此模式保持「问答联网」关闭，用两份虚构项目分别测试导入前和导入后勾选「联网分析」。本地模型从项目片段中筛选技术概念，测试检查能否找到 DINOv2、FlashAttention 和 YOLOv8 的出处，以及提问和追问时是否只复用已查到的内容、避免把网页数据当成项目实测结果。
 
 第三份合成资料停用筛选模型，核对六个候选概念的直接匹配、基础概念和内置参考，随后用本地模型回答 ByteTrack 相关问题。日志分别给出网页和内置参考数量。
 
@@ -224,6 +268,6 @@ cmake --build .\build\native --config Release --target EchoBrain --parallel 6
 
 ### 文件校验与版本
 
-- `Desk/LocalBrain.cs` 在加载前校验 `brain/Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。v1.8.0 使用的文件为 2,497,281,120 字节，SHA-256 为 `3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597`。其他量化版本仅改名无法通过校验。
+- `Desk/LocalBrain.cs` 在加载前校验 `brain/Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。v1.9.0 使用的文件为 2,497,281,120 字节，SHA-256 为 `3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597`。其他量化版本仅改名无法通过校验。
 - `Desk/Transcriber.cs` 固定语音模型、词表和原生语音库的校验值。组件来源和许可见运行目录的 `speech/NOTICE.txt`、`brain/SOURCES.txt` 和 `licenses/`。
 - `Desk/ModelCatalog.cs` 按发布版 `EchoBrain.dll` 的大小和 SHA-256 检查文件。自编译的 DLL 可能与原版不同，此时「校验文件」或完整验证会报差异。需要复现发布版时，请使用原版 DLL。

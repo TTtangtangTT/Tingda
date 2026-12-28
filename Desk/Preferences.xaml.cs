@@ -38,6 +38,10 @@ public partial class Preferences : Window
         ModelAnalysis.IsEnabled=current.Project?.Strict!=true;
         ModelAnalysis.Checked+=(_,_)=>RefreshPrivacy();
         ModelAnalysis.Unchecked+=(_,_)=>RefreshPrivacy();
+        QuestionWeb.IsEnabled=current.Project?.Strict!=true;
+        QuestionWeb.IsChecked=QuestionWeb.IsEnabled && current.QuestionWeb;
+        QuestionWeb.Checked+=(_,_)=>RefreshPrivacy();
+        QuestionWeb.Unchecked+=(_,_)=>RefreshPrivacy();
         RefreshModelTip();
         FlashPreset.Content=OnlineAnswer.DeepSeekFlash;
         ProPreset.Content=OnlineAnswer.DeepSeekPro;
@@ -88,7 +92,7 @@ public partial class Preferences : Window
     private void RefreshModelTip()
     {
         LocalTip.Text=LocalBrain.Installed
-            ? "语音和问答均在本机处理，首次使用需加载模型。"
+            ? "语音识别和回答生成都在本机，首次使用需加载模型。"
             : "已支持转写。点「本地模型信息」下载或选取回答模型。";
     }
     private void ShowLocalModels(object sender,RoutedEventArgs e)
@@ -141,6 +145,10 @@ public partial class Preferences : Window
     private void RefreshPrivacy()
     {
         var project=Result.Project;
+        bool search=project?.Strict!=true && QuestionWeb.IsChecked==true;
+        QuestionWebHint.Text=project?.Strict==true?"仅依据资料回答时不联网。":
+            search?"仅本聊天。定稿后查公开术语，网站可见术语和 IP。":
+            "需要时边答边查。网站可见公开术语和 IP。";
         AnalysisHint.Text=project?.Strict==true?"仅依据资料回答时，暂停模型分析。":
             ModelAnalysis.IsChecked!=true?"从原话和历史问答中筛选相关片段。":
             Provider.SelectedIndex==1?"本机预读，定稿后发送。手动提问可能多一次付费请求。":
@@ -153,8 +161,8 @@ public partial class Preferences : Window
             return;
         }
         string documents=project==null?"":"、相关资料";
-        string pages=web?"、网页摘录或内置说明":"";
-        PrivacyTip.Text=(project!=null && !allow?"未勾选时仅在本机处理。勾选后":"")+
+        string pages=web || search?"、网页摘录或内置说明":"";
+        PrivacyTip.Text=(project!=null && !allow?"未授权时不使用 API。勾选后":"")+
             "API 会收到问题、相关转写"+documents+"、获准的问答片段和要点"+pages+"。"+
             (ModelAnalysis.IsChecked==true?"手动分析可另发相关片段。":"")+
             "语音留在本机。请确认有权分享，服务商可能收费或留存文字。";
@@ -163,6 +171,7 @@ public partial class Preferences : Window
     {
         bool online=Provider.SelectedIndex==1;
         var c=Result with {
+            QuestionWeb=Result.Project?.Strict!=true && QuestionWeb.IsChecked==true,
             ModelAnalysis=ModelAnalysis.IsChecked==true,Remote=online,Detailed=Length.SelectedIndex==1,Stream=Stream.IsChecked==true,
             Endpoint=OnlineAnswer.NormalizeEndpoint(Url.Text),Model=Model.Text.Trim(),Key=online?KeyBox.Password.Trim():"",
             AllowProjectApi=online && Result.Project is {Strict:false} && AllowProjectApi.IsChecked==true
@@ -201,6 +210,7 @@ public partial class Preferences : Window
         DeepSeekPreset.IsEnabled=DeepSeekModels.IsEnabled=Stream.IsEnabled=!testing;
         RememberApi.IsEnabled=ForgetApi.IsEnabled=!testing;
         ModelAnalysis.IsEnabled=!testing && Result.Project?.Strict!=true;
+        QuestionWeb.IsEnabled=!testing && Result.Project?.Strict!=true;
         AllowProjectApi.IsEnabled=!testing && Result.Project is {Strict:false};
     }
     internal bool PrepareResult()

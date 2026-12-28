@@ -83,7 +83,7 @@ internal static class SearchFallbackChecks
             calls.Add(uri);
             Check(request.Method==HttpMethod.Get && request.Content==null && request.Headers.Authorization==null &&
                 !request.Headers.Contains("Cookie") && request.Headers.Referrer==null && uri.Scheme=="https" &&
-                uri.IsDefaultPort && uri.UserInfo.Length==0 && request.Headers.UserAgent.ToString().StartsWith("Tingda/1.8.0 "),
+                uri.IsDefaultPort && uri.UserInfo.Length==0 && request.Headers.UserAgent.ToString().StartsWith("Tingda/1.9.0 "),
                 "public GET only");
             switch(uri.Host)
             {
